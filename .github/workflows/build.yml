@@ -12,8 +12,35 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
+# The same code is checked once. A run in which everything passed leaves a marker named after the git tree (the hash
+# of the files, so a pull request, its merge into main and the release tag share it). Later runs that find the
+# marker skip the work, and a release takes the installers that run built.
 jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tree: ${{ steps.find.outputs.tree }}
+      run: ${{ steps.find.outputs.run }}   # the run that already checked this code, or empty
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          # never trust a marker (or installers) from a fork: its pull request can upload anything
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=verified-$tree&per_page=100" \
+            -q '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then echo "Already checked in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+
   lint:
+    needs: gate
+    if: needs.gate.outputs.run == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +56,7 @@ jobs:
         run: for f in install.sh packaging/*.sh packaging/postinst packaging/postrm; do sh -n "$f"; done
 
   test:
+    needs: gate
     strategy:
       fail-fast: false
       matrix:
@@ -36,30 +64,34 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        if: needs.gate.outputs.run == ''
       - uses: dtolnay/rust-toolchain@stable
+        if: needs.gate.outputs.run == ''
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        if: needs.gate.outputs.run == ''
 
       - name: System packages (Linux)
-        if: runner.os == 'Linux'
+        if: needs.gate.outputs.run == '' && runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb fonts-dejavu-core fonts-noto-core \
             libxkbcommon-dev libwayland-dev libx11-dev
       - name: Tests (Linux, with a virtual X display for the X11 backend)
-        if: runner.os == 'Linux'
+        if: needs.gate.outputs.run == '' && runner.os == 'Linux'
         run: xvfb-run -a cargo test --locked --no-fail-fast
       - name: Lints (Windows code is only compiled there)
-        if: runner.os == 'Windows'
+        if: needs.gate.outputs.run == '' && runner.os == 'Windows'
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests (Windows)
-        if: runner.os == 'Windows'
+        if: needs.gate.outputs.run == '' && runner.os == 'Windows'
         run: cargo test --locked --no-fail-fast
 
   # the installers are built on every pull request, so a release cannot be the first time they run
   linux-packages:
-    needs: [lint, test]
+    needs: [gate, lint, test]
+    if: needs.gate.outputs.run == ''
     runs-on: ubuntu-22.04   # the oldest glibc we support
     steps:
       - uses: actions/checkout@v4
@@ -88,7 +120,8 @@ jobs:
             dist/*.AppImage
 
   windows-packages:
-    needs: [lint, test]
+    needs: [gate, lint, test]
+    if: needs.gate.outputs.run == ''
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -125,20 +158,35 @@ jobs:
             dist/*.zip
             dist/*-setup.exe
 
+  verified:
+    needs: [gate, lint, test, linux-packages, windows-packages]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "$GITHUB_RUN_ID" > run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ needs.gate.outputs.tree }}
+          path: run
+
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux-packages, windows-packages]
+    # the jobs above are skipped when the code was checked before; a failed one still stops the release
+    if: ${{ !failure() && !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    needs: [gate, lint, test, linux-packages, windows-packages]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - name: The tag is the version in Cargo.toml
         run: test "$GITHUB_REF_NAME" = "v$(packaging/version.sh)"
       - uses: actions/download-artifact@v4
         with:
+          pattern: '*-packages'
           path: dist
           merge-multiple: true
+          run-id: ${{ needs.gate.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*

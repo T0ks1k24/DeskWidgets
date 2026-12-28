@@ -43,3 +43,6 @@ Bump `version` in `Cargo.toml` (and `Cargo.lock`), add the `CHANGELOG.md` entry,
 workflow tests on Linux and Windows, builds the `.deb`, `.rpm`, AppImage, `setup.exe` and Windows zip, and attaches
 them to the release. It refuses a tag that does not match `Cargo.toml`. The same installers are built on every pull
 request, without publishing them.
+
+CI checks the same code once: a fully green run is remembered by the git tree hash, and later runs on identical
+files (the merge into `main`, the tag) skip the tests and reuse its installers.
