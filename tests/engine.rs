@@ -189,7 +189,7 @@ fn runtime(id: &str, lua: &str) -> WidgetRuntime {
     let t = user_widget(id, lua);
     let mut options = Map::new();
     options.insert("greeting".into(), json!("Привіт"));
-    let inst = Instance { id: id.into(), kind: id.into(), size: "small".into(), style: "glass".into(), accent: "auto".into(), options, col: 0, row: 0 };
+    let inst = Instance { id: id.into(), kind: id.into(), size: "small".into(), style: "glass".into(), accent: "auto".into(), options, monitor: String::new(), col: 0, row: 0 };
     let mut ctx = WidgetContext::new(inst, t, "en", 1.0, (202, 202), fonts(), SysInfo::new(false));
     ctx.demo = true;
     WidgetRuntime::new(ctx).unwrap()

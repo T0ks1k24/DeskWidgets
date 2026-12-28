@@ -6,13 +6,13 @@ use std::sync::Arc;
 
 use deskwidgets::core::catalog::{self, Types};
 use deskwidgets::core::grid::Grid;
-use deskwidgets::core::layout::Layout;
+use deskwidgets::core::layout::{one_grid, Layout};
 use deskwidgets::core::settings::{self, Settings};
 use deskwidgets::core::{paths, scaffold, util};
 use serde_json::{json, Value};
 
 fn layout_for(types: Types) -> Layout {
-    Layout::new(Grid::new(1920, 1080, 1.0, 16, 24, 44, 88), types, Settings::default())
+    Layout::new(one_grid(Grid::new(1920, 1080, 1.0, 16, 24, 44, 88)), types, Settings::default())
 }
 
 #[test]
@@ -42,9 +42,9 @@ fn settings_survive_corruption_and_keep_unknown_keys() {
     let _dir = common::isolated();
     std::fs::write(paths::settings(), "{ this is not json").unwrap();
     assert_eq!(settings::load(), Settings::default());
-    std::fs::write(paths::settings(), json!({"scale": "1.25", "gap": 20.9, "lock": "yes", "_setup_done": true}).to_string()).unwrap();
+    std::fs::write(paths::settings(), json!({"scale": "1.15", "gap": 20.9, "lock": "yes", "_setup_done": true}).to_string()).unwrap();
     let s = settings::load();
-    assert_eq!((s.scale, s.gap, s.lock), (1.25, 20, false));
+    assert_eq!((s.scale, s.gap, s.lock), (1.15, 20, false));
     settings::save(&s).unwrap();
     let again: Value = serde_json::from_str(&std::fs::read_to_string(paths::settings()).unwrap()).unwrap();
     assert_eq!(again["_setup_done"], json!(true));
@@ -95,7 +95,7 @@ fn first_run_uses_the_default_layout_and_save_load_round_trips() {
     let ids: Vec<&str> = layout.instances.iter().map(|i| i.id.as_str()).collect();
     assert_eq!(ids, vec!["clock", "calendar", "weather", "system", "events", "media", "anime_quote"]);
     let right = layout.get("events").unwrap();
-    assert_eq!(right.col, layout.grid.cols - 2, "negative columns count from the right edge");
+    assert_eq!(right.col, layout.grid().cols - 2, "negative columns count from the right edge");
     layout.configure("weather", &json!({"options": {"city": "Lviv"}, "style": "sakura"}));
     layout.save();
     let mut again = layout_for(types);
@@ -131,7 +131,7 @@ fn a_hostile_layout_file_is_sanitised() {
     // nothing overlaps and everything fits
     let mut taken: HashSet<(i32, i32)> = HashSet::new();
     for i in &layout.instances {
-        assert!(layout.grid.fits(i.col, i.row, &i.size));
+        assert!(layout.grid().fits(i.col, i.row, &i.size));
         assert!(taken.is_disjoint(&i.cells()));
         taken.extend(i.cells());
     }

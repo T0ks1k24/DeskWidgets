@@ -21,31 +21,31 @@ use std::time::{Duration, Instant};
 use tiny_skia::Pixmap;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, CreateBitmap, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, GetDeviceCaps, MonitorFromPoint, ReleaseDC, SelectObject, AC_SRC_ALPHA,
-    AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ, LOGPIXELSX, MONITOR_DEFAULTTOPRIMARY,
-};
+use windows::Win32::Graphics::Gdi::{ClientToScreen, AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetCapture, GetDoubleClickTime, RegisterHotKey, ReleaseCapture, SetCapture, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
+    GetCapture, GetDoubleClickTime, RegisterHotKey, ReleaseCapture, SetCapture, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
 };
-use windows::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos,
-    GetSystemMetrics, GetWindowRect, LoadCursorW, LoadIconW, MsgWaitForMultipleObjects, PeekMessageW, PostMessageW,
-    PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, SystemParametersInfoW, TrackPopupMenu,
-    TranslateMessage, UpdateLayeredWindow, HICON, HMENU, ICONINFO, IDC_ARROW, IDI_APPLICATION, MF_SEPARATOR, MF_STRING, MSG, PM_REMOVE,
-    QS_ALLINPUT, SM_CXSCREEN, SM_CXSMICON, SM_CYSCREEN, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_SHOWNOACTIVATE,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, ULW_ALPHA, WINDOWPOS, WM_CAPTURECHANGED, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_ERASEBKGND, WM_HOTKEY, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-    WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOVE, WM_NCDESTROY, WM_NULL, WM_QUERYENDSESSION, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP,
-    WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WM_APP, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
-    WINDOW_EX_STYLE, WINDOW_STYLE, HWND_BOTTOM, MA_NOACTIVATE, IMAGE_ICON, LR_LOADFROMFILE, LoadImageW, UPDATE_LAYERED_WINDOW_FLAGS,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetSystemMetrics, GetWindowRect, LoadCursorW, MsgWaitForMultipleObjects,
+    PeekMessageW, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SetWindowPos, ShowWindow, TranslateMessage,
+    UpdateLayeredWindow, HWND_BOTTOM, IDC_ARROW, MA_NOACTIVATE, MSG, PM_REMOVE, QS_ALLINPUT, SM_CXSMICON, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SW_SHOWNOACTIVATE, ULW_ALPHA, WINDOWPOS, WM_APP, WM_CAPTURECHANGED, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION,
+    WM_ERASEBKGND, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOVE, WM_NCDESTROY,
+    WM_QUERYENDSESSION, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WNDCLASSEXW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
+mod dib;
+mod monitors;
+mod tray;
+
 use super::{App, Backend, Button, Event, Host, TimerId, TimerQueue, WakeFlag, Waker, WinId};
+use crate::core::monitors::Monitor;
 use crate::core::util::log;
+use dib::Dib;
+use tray::{load_icon, show_menu, tray_event, Tray};
 
 const WM_APP_WAKE: u32 = WM_APP + 1;
 const WM_APP_QUIT: u32 = WM_APP + 2;
@@ -86,59 +86,6 @@ fn lparam_point(lparam: LPARAM) -> (i32, i32) {
 }
 
 // ---------------------------------------------------------------------------------------------
-/// A top-down 32 bpp DIB selected into a memory DC: where a frame is staged for UpdateLayeredWindow.
-struct Dib {
-    width: u32,
-    height: u32,
-    bitmap: HBITMAP,
-    dc: HDC,
-    old: HGDIOBJ,
-    bits: *mut c_void,
-}
-
-impl Dib {
-    fn new(width: u32, height: u32) -> Result<Dib, String> {
-        unsafe {
-            let mut info = BITMAPINFO::default();
-            info.bmiHeader = BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: width as i32,
-                biHeight: -(height as i32), // negative height = top-down
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            };
-            let mut bits: *mut c_void = std::ptr::null_mut();
-            let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).map_err(|e| format!("CreateDIBSection({width}x{height}): {e}"))?;
-            let dc = CreateCompatibleDC(None);
-            if dc.is_invalid() {
-                let _ = DeleteObject(bitmap.into());
-                return Err("CreateCompatibleDC failed".into());
-            }
-            let old = SelectObject(dc, bitmap.into());
-            Ok(Dib { width, height, bitmap, dc, old, bits })
-        }
-    }
-
-    /// Premultiplied RGBA to the premultiplied BGRA the layered window wants.
-    fn fill(&self, rgba: &[u8]) {
-        let len = (self.width * self.height * 4) as usize;
-        let dst = unsafe { std::slice::from_raw_parts_mut(self.bits as *mut u8, len) };
-        crate::engine::canvas::rgba_to_bgra(&rgba[..len.min(rgba.len())], dst);
-    }
-}
-
-impl Drop for Dib {
-    fn drop(&mut self) {
-        unsafe {
-            SelectObject(self.dc, self.old);
-            let _ = DeleteObject(self.bitmap.into());
-            let _ = DeleteDC(self.dc);
-        }
-    }
-}
-
 struct WinState {
     id: WinId,
     hwnd: HWND,
@@ -334,169 +281,6 @@ fn control_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Opti
 }
 
 // ---------------------------------------------------------------------------------------------
-/// A notification-area icon with a popup menu.
-///
-/// A left click opens the menu only after the double-click time has passed: a double click runs the
-/// first item instead, and the menu's own modal loop would swallow its second click.
-struct Tray {
-    icon: HICON,
-    owns_icon: bool,
-    tip: String,
-    items: Vec<Option<String>>,
-    skip_release: bool,
-    menu_open: bool,
-}
-
-impl Tray {
-    fn data(&self, hwnd: HWND, flags: windows::Win32::UI::Shell::NOTIFY_ICON_DATA_FLAGS) -> NOTIFYICONDATAW {
-        let mut data = NOTIFYICONDATAW::default();
-        data.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
-        data.hWnd = hwnd;
-        data.uID = 1;
-        data.uFlags = flags;
-        data.uCallbackMessage = WM_TRAY;
-        data.hIcon = self.icon;
-        copy_wide(&mut data.szTip, &self.tip);
-        data
-    }
-
-    fn add(&self, hwnd: HWND) {
-        let ok = unsafe { Shell_NotifyIconW(NIM_ADD, &self.data(hwnd, NIF_MESSAGE | NIF_ICON | NIF_TIP)) };
-        if !ok.as_bool() {
-            log("the tray icon was not added");
-        }
-    }
-
-    fn notify(&self, hwnd: HWND, title: &str, body: &str) {
-        let mut data = self.data(hwnd, NIF_INFO);
-        copy_wide(&mut data.szInfoTitle, title);
-        copy_wide(&mut data.szInfo, body);
-        data.dwInfoFlags = NIIF_INFO;
-        unsafe {
-            let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
-        }
-    }
-
-    fn remove(&self, hwnd: HWND) {
-        unsafe {
-            let _ = Shell_NotifyIconW(NIM_DELETE, &self.data(hwnd, windows::Win32::UI::Shell::NOTIFY_ICON_DATA_FLAGS(0)));
-            if self.owns_icon && !self.icon.is_invalid() {
-                let _ = DestroyIcon(self.icon);
-            }
-        }
-    }
-}
-
-fn tray_event(hwnd: HWND, code: u32) {
-    match code {
-        WM_RBUTTONUP => {
-            TRAY_CLICK.with(|c| c.set(false));
-            show_menu(hwnd);
-        }
-        WM_LBUTTONUP => {
-            let skip = TRAY.with(|t| t.borrow_mut().as_mut().map(|tray| std::mem::replace(&mut tray.skip_release, false)).unwrap_or(false));
-            if !skip {
-                // the loop opens the menu once the double-click time has passed without a second click
-                TRAY_CLICK.with(|c| c.set(true));
-                push(Event::Timer(TOKEN_TRAY_MENU));
-            }
-        }
-        WM_LBUTTONDBLCLK => {
-            TRAY_CLICK.with(|c| c.set(false));
-            TRAY.with(|t| {
-                if let Some(tray) = t.borrow_mut().as_mut() {
-                    tray.skip_release = true; // the button-up that ends the double click is not a new click
-                }
-            });
-            if TRAY.with(|t| t.borrow().as_ref().map(|tray| tray.items.iter().any(Option::is_some)).unwrap_or(false)) {
-                push(Event::TrayItem(0));
-            }
-        }
-        _ => {}
-    }
-}
-
-fn show_menu(hwnd: HWND) {
-    let items = TRAY.with(|t| {
-        let mut t = t.borrow_mut();
-        let tray = t.as_mut()?;
-        if tray.menu_open || tray.items.is_empty() {
-            return None;
-        }
-        tray.menu_open = true;
-        Some(tray.items.clone())
-    });
-    let Some(items) = items else { return };
-    let mut chosen = 0usize;
-    unsafe {
-        if let Ok(menu) = CreatePopupMenu() {
-            for (index, item) in items.iter().enumerate() {
-                match item {
-                    None => {
-                        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-                    }
-                    Some(label) => {
-                        let text = wide(&label.replace('&', "&&"));
-                        let _ = AppendMenuW(menu, MF_STRING, index + 1, PCWSTR(text.as_ptr()));
-                    }
-                }
-            }
-            let mut point = POINT::default();
-            let _ = GetCursorPos(&mut point);
-            // without this the menu does not close when the user clicks elsewhere; the WM_NULL afterwards
-            // lets the owner's thread leave the menu state
-            let _ = SetForegroundWindow(hwnd);
-            let command = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, point.x, point.y, Some(0), hwnd, None);
-            let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
-            let _ = DestroyMenu(menu);
-            chosen = command.0 as usize;
-        }
-    }
-    TRAY.with(|t| {
-        if let Some(tray) = t.borrow_mut().as_mut() {
-            tray.menu_open = false;
-        }
-    });
-    if chosen > 0 && chosen <= items.len() && items[chosen - 1].is_some() {
-        push(Event::TrayItem(chosen - 1));
-    }
-}
-
-/// An HICON from a PNG, or the stock application icon. Scaled to fit `size` x `size`.
-fn load_icon(path: &Path, size: u32) -> (HICON, bool) {
-    if let Ok(img) = image::open(path) {
-        let rgba = img.resize(size, size, image::imageops::FilterType::Lanczos3).to_rgba8();
-        let (w, h) = rgba.dimensions();
-        if let Ok(dib) = Dib::new(w, h) {
-            // an icon's colour bitmap keeps its alpha channel: straight BGRA
-            let dst = unsafe { std::slice::from_raw_parts_mut(dib.bits as *mut u8, (w * h * 4) as usize) };
-            for (s, d) in rgba.as_raw().chunks_exact(4).zip(dst.chunks_exact_mut(4)) {
-                d.copy_from_slice(&[s[2], s[1], s[0], s[3]]);
-            }
-            unsafe {
-                // an all-zero 1 bpp mask: the alpha of the colour bitmap decides what is visible
-                let zeros = vec![0u8; (w.div_ceil(16) * 2 * h) as usize];
-                let mask = CreateBitmap(w as i32, h as i32, 1, 1, Some(zeros.as_ptr() as *const c_void));
-                let info = ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: dib.bitmap };
-                let icon = CreateIconIndirect(&info);
-                let _ = DeleteObject(mask.into());
-                if let Ok(icon) = icon {
-                    return (icon, true);
-                }
-            }
-        }
-    }
-    unsafe {
-        if let Ok(icon) = LoadImageW(None, PCWSTR(wide(&path.to_string_lossy()).as_ptr()), IMAGE_ICON, size as i32, size as i32, LR_LOADFROMFILE) {
-            if !icon.is_invalid() {
-                return (HICON(icon.0), true);
-            }
-        }
-        (LoadIconW(None, IDI_APPLICATION).unwrap_or_default(), false)
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
 pub struct Win32Backend {
     hinstance: windows::Win32::Foundation::HINSTANCE,
     class_name: Vec<u16>,
@@ -505,7 +289,7 @@ pub struct Win32Backend {
     next_id: u64,
     stopping: bool,
     wake: Arc<WakeFlag>,
-    screen: ((i32, i32, i32, i32), u64),
+    screen: Vec<Monitor>,
     screen_due: Option<Instant>,
 }
 
@@ -546,7 +330,7 @@ impl Win32Backend {
             TASKBAR_CREATED.with(|t| t.set(RegisterWindowMessageW(w!("TaskbarCreated"))));
             let wake = Arc::new(WakeFlag::default());
             WAKE.with(|w| *w.borrow_mut() = Some(wake.clone()));
-            let mut backend = Win32Backend {
+            let backend = Win32Backend {
                 hinstance,
                 class_name,
                 control,
@@ -554,29 +338,10 @@ impl Win32Backend {
                 next_id: 1,
                 stopping: false,
                 wake,
-                screen: ((0, 0, 0, 0), 0),
+                screen: monitors::connected(),
                 screen_due: None,
             };
-            backend.screen = (backend.work_area(), (backend.dpi_scale() * 1000.0) as u64);
             Ok(backend)
-        }
-    }
-
-    fn dpi(&self) -> u32 {
-        unsafe {
-            // the primary monitor's own current value (it follows a change in Settings), the screen's as the fallback
-            let monitor = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
-            let (mut dx, mut dy) = (0u32, 0u32);
-            if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dx, &mut dy).is_ok() && dx > 0 {
-                return dx;
-            }
-            let dc = GetDC(None);
-            if dc.is_invalid() {
-                return 96;
-            }
-            let dpi = GetDeviceCaps(Some(dc), LOGPIXELSX);
-            ReleaseDC(None, dc);
-            if dpi > 0 { dpi as u32 } else { 96 }
         }
     }
 
@@ -598,16 +363,13 @@ impl Win32Backend {
                 other => app.event(self, other),
             }
         }
-        if SCREEN_DIRTY.with(|d| d.replace(false)) {
-            let state = (self.work_area(), (self.dpi_scale() * 1000.0) as u64);
-            if state != self.screen {
-                self.screen_due = Some(Instant::now() + SCREEN_DEBOUNCE);
-            }
+        if SCREEN_DIRTY.with(|d| d.replace(false)) && monitors::connected() != self.screen {
+            self.screen_due = Some(Instant::now() + SCREEN_DEBOUNCE);
         }
         if let Some(due) = self.screen_due {
             if Instant::now() >= due {
                 self.screen_due = None;
-                self.screen = (self.work_area(), (self.dpi_scale() * 1000.0) as u64);
+                self.screen = monitors::connected();
                 app.event(self, Event::ScreenChanged);
             }
         }
@@ -750,18 +512,8 @@ impl Host for Win32Backend {
         self.timers.cancel(id);
     }
 
-    fn work_area(&mut self) -> (i32, i32, i32, i32) {
-        unsafe {
-            let mut rect = RECT::default();
-            if SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut rect as *mut RECT as *mut c_void), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_ok() {
-                return (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
-            }
-            (0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN))
-        }
-    }
-
-    fn dpi_scale(&mut self) -> f64 {
-        (self.dpi() as f64 / 96.0).clamp(1.0, 3.0)
+    fn monitors(&mut self) -> Vec<Monitor> {
+        monitors::connected()
     }
 
     fn create_tray(&mut self, tooltip: &str, icon: &Path, items: Vec<Option<String>>) -> bool {
@@ -801,7 +553,6 @@ impl Host for Win32Backend {
                 _ => MOD_WIN,
             };
         }
-        let _: HOT_KEY_MODIFIERS = modifiers;
         unsafe {
             if RegisterHotKey(Some(self.control), 1, modifiers, vk).is_err() {
                 log(format!("hotkey {spec:?} was refused; another program may use it"));
@@ -926,9 +677,6 @@ impl Backend for Win32Backend {
         self.stopping = false;
     }
 }
-
-#[allow(dead_code)]
-fn _unused(_: HMENU, _: WINDOW_EX_STYLE, _: WINDOW_STYLE, _: UPDATE_LAYERED_WINDOW_FLAGS) {}
 
 #[cfg(test)]
 mod tests {

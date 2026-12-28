@@ -4,14 +4,19 @@ use serde_json::{json, Map, Value};
 use super::i18n::system_language;
 use super::{paths, util};
 
+/// Limits of the widget size (`scale`).
+pub const SCALE_MIN: f64 = 0.5;
+pub const SCALE_MAX: f64 = 1.2;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub language: String,        // auto | uk | en
-    pub scale: f64,              // size of every widget, 0.6-2.0
+    pub scale: f64,              // size of every widget, 0.5-1.2; the grid follows (a cell is a small card)
     pub gap: i32,                // px between widgets
     pub margin_top: i32,         // first grid row starts below the top bar
     pub margin_bottom: i32,      // keep free for a dock or the taskbar
     pub margin_side: i32,
+    pub monitors: Vec<String>,   // ids of the monitors that show widgets; empty = the primary one
     pub font: String,            // text font family; auto = the system's UI font
     pub default_style: String,   // style for new widgets, auto = the widget's own
     pub default_accent: String,
@@ -32,6 +37,7 @@ impl Default for Settings {
             margin_top: 44,
             margin_bottom: 88,
             margin_side: 24,
+            monitors: Vec::new(),
             font: "auto".into(),
             default_style: "auto".into(),
             default_accent: "auto".into(),
@@ -69,7 +75,7 @@ impl Settings {
             s.language = v;
         }
         if let Some(v) = number(stored, "scale") {
-            s.scale = v.clamp(0.6, 2.0);
+            s.scale = v.clamp(SCALE_MIN, SCALE_MAX);
         }
         for (key, field, hi) in [
             ("gap", &mut s.gap, 64.0),
@@ -80,6 +86,10 @@ impl Settings {
             if let Some(v) = number(stored, key) {
                 *field = v.trunc().clamp(0.0, hi) as i32;
             }
+        }
+        if let Some(list) = stored.get("monitors").and_then(Value::as_array) {
+            let names: Option<Vec<String>> = list.iter().map(|v| v.as_str().filter(|s| !s.is_empty()).map(str::to_string)).collect();
+            s.monitors = names.unwrap_or_default();
         }
         if let Some(v) = text(stored, "font") {
             s.font = v;
@@ -116,6 +126,7 @@ impl Settings {
         map.insert("margin_top".into(), json!(self.margin_top));
         map.insert("margin_bottom".into(), json!(self.margin_bottom));
         map.insert("margin_side".into(), json!(self.margin_side));
+        map.insert("monitors".into(), json!(self.monitors));
         map.insert("font".into(), json!(self.font));
         map.insert("default_style".into(), json!(self.default_style));
         map.insert("default_accent".into(), json!(self.default_accent));
@@ -158,7 +169,7 @@ mod tests {
     #[test]
     fn bad_values_fall_back_and_limits_apply() {
         let s = Settings::from_value(&json!({"scale": 9, "gap": "x", "margin_top": -5, "lock": "yes", "_setup_done": true}));
-        assert_eq!(s.scale, 2.0);
+        assert_eq!(s.scale, SCALE_MAX);
         assert_eq!(s.gap, 16);
         assert_eq!(s.margin_top, 0);
         assert!(!s.lock);

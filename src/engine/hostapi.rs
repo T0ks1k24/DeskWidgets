@@ -4,7 +4,6 @@
 //! (L.sys, L.service, L.http, L.python, L.open_url ...). Everything here is OS-independent from the
 //! widget's point of view; the OS-specific work lives in `platform`.
 use std::path::MAIN_SEPARATOR;
-use std::process::Stdio;
 use std::time::Duration;
 
 use mlua::{Lua, Result as LuaResult, Table, Value as LuaValue};
@@ -216,33 +215,12 @@ fn sys_table(lua: &Lua, info: &SysInfo) -> LuaResult<Table> {
 /// Starts a program and does not wait for it (no console window on Windows).
 pub fn run_background(program: &str, args: &[String], cwd: Option<&std::path::Path>) {
     let mut cmd = util::command(program);
-    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.args(args);
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        unsafe {
-            cmd.pre_exec(|| {
-                libc::setsid();
-                Ok(())
-            });
-        }
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000 | 0x0000_0008); // CREATE_NO_WINDOW | DETACHED_PROCESS
-    }
-    match cmd.spawn() {
-        Ok(mut child) => {
-            // reap it when it ends, so finished helpers do not stay around as zombies
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
-        }
-        Err(e) => log(format!("cannot start {program}: {e}")),
+    if let Err(e) = util::spawn_detached(cmd, None) {
+        log(format!("cannot start {program}: {e}"));
     }
 }
 

@@ -13,7 +13,6 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use regex::Regex;
 use tiny_skia::Pixmap;
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::wrapper::ConnectionExt as _;
@@ -26,7 +25,11 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::Event as XEvent;
 use x11rb::rust_connection::RustConnection;
 
+mod monitors;
+pub use monitors::parse_xft_dpi;
+
 use super::{App, Backend, Button, Event, Host, TimerId, TimerQueue, WakeFlag, Waker, WinId};
+use crate::core::monitors::Monitor;
 use crate::core::util::log;
 
 const ALL_DESKTOPS: u32 = 0xFFFF_FFFF;
@@ -50,12 +53,6 @@ pub fn keep_below() -> bool {
         || std::env::var_os("WAYLAND_DISPLAY").map(|v| !v.is_empty()).unwrap_or(false);
     let gnome = std::env::var("XDG_CURRENT_DESKTOP").map(|v| v.to_uppercase().contains("GNOME")).unwrap_or(false);
     !(wayland && gnome)
-}
-
-/// The `Xft.dpi` value from an X resource database string (the root window's RESOURCE_MANAGER), or None.
-pub fn parse_xft_dpi(resources: &str) -> Option<f64> {
-    let re = Regex::new(r"(?m)^Xft\.dpi:\s*([0-9]+(?:\.[0-9]+)?)\s*$").ok()?;
-    re.captures(resources)?.get(1)?.as_str().parse().ok()
 }
 
 struct Atoms {
@@ -106,7 +103,7 @@ pub struct X11Backend {
     motion: Option<(u32, i32, i32, i32, i32)>,
     moved: Vec<u32>,
     screen_dirty: bool,
-    screen_state: ((i32, i32, i32, i32), u64),
+    screen_state: Vec<Monitor>,
     wake: Arc<WakeFlag>,
     wake_read: UnixStream,
     wake_write: Arc<UnixStream>,
@@ -153,7 +150,7 @@ impl X11Backend {
             motion: None,
             moved: Vec::new(),
             screen_dirty: false,
-            screen_state: ((0, 0, 0, 0), 0),
+            screen_state: Vec::new(),
             wake: Arc::new(WakeFlag::default()),
             wake_read,
             wake_write: Arc::new(wake_write),
@@ -170,7 +167,7 @@ impl X11Backend {
             .change_window_attributes(root, &ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE))
             .map_err(x_err("select root events"))?;
         backend.init_randr();
-        backend.screen_state = (backend.work_area(), (backend.dpi_scale() * 1000.0) as u64);
+        backend.screen_state = backend.monitors();
         backend.conn.flush().map_err(x_err("flush"))?;
         Ok(backend)
     }
@@ -433,48 +430,11 @@ impl X11Backend {
     }
 
     fn check_screen(&mut self) {
-        let state = (self.work_area(), (self.dpi_scale() * 1000.0) as u64);
+        let state = self.monitors();
         if state != self.screen_state {
             self.screen_state = state;
             self.out.push_back(Event::ScreenChanged);
         }
-    }
-
-    fn primary_monitor(&self) -> Option<(i32, i32, i32, i32)> {
-        if !self.randr_monitors {
-            return None;
-        }
-        let reply = self.conn.randr_get_monitors(self.root, true).ok()?.reply().ok()?;
-        let found: Vec<(bool, (i32, i32, i32, i32))> = reply
-            .monitors
-            .iter()
-            .filter(|m| m.width > 0 && m.height > 0)
-            .map(|m| (m.primary, (m.x as i32, m.y as i32, m.width as i32, m.height as i32)))
-            .collect();
-        if let Some((_, g)) = found.iter().find(|(primary, _)| *primary) {
-            return Some(*g);
-        }
-        // no primary set: the monitor at the origin, else the first one
-        found.iter().find(|(_, g)| g.0 == 0 && g.1 == 0).or(found.first()).map(|(_, g)| *g)
-    }
-
-    fn screen_size(&self) -> (i32, i32) {
-        self.conn
-            .get_geometry(self.root)
-            .ok()
-            .and_then(|c| c.reply().ok())
-            .map(|g| (g.width as i32, g.height as i32))
-            .unwrap_or((1920, 1080))
-    }
-
-    fn resource_manager(&self) -> Option<String> {
-        let reply = self
-            .conn
-            .get_property(false, self.root, self.atoms.resource_manager, AtomEnum::STRING, 0, 1 << 16)
-            .ok()?
-            .reply()
-            .ok()?;
-        (reply.format == 8).then(|| String::from_utf8_lossy(&reply.value).into_owned())
     }
 
     fn deliver(&mut self, app: &mut dyn App) -> bool {
@@ -640,22 +600,8 @@ impl Host for X11Backend {
         self.timers.cancel(id);
     }
 
-    /// The primary monitor, or the whole X screen when XRandR cannot say which that is. The service
-    /// applies its own margins from the settings, so panels and docks are deliberately not subtracted.
-    fn work_area(&mut self) -> (i32, i32, i32, i32) {
-        self.primary_monitor().unwrap_or_else(|| {
-            let (w, h) = self.screen_size();
-            (0, 0, w, h)
-        })
-    }
-
-    /// `Xft.dpi` / 96 when the desktop sets it (1.0 below 96 dpi, at most 3.0). X reports a physical
-    /// screen size that is often wrong, so it is not used.
-    fn dpi_scale(&mut self) -> f64 {
-        match self.resource_manager().as_deref().and_then(parse_xft_dpi) {
-            Some(dpi) if dpi >= 96.0 => (dpi / 96.0).min(3.0),
-            _ => 1.0,
-        }
+    fn monitors(&mut self) -> Vec<Monitor> {
+        self.connected_monitors()
     }
 
     fn register_hotkey(&mut self, _spec: &str) -> bool {

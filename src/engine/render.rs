@@ -47,6 +47,7 @@ pub fn render_surface(wtype: &WidgetType, opts: &Options, settings: &Settings, f
         style: opts.style.clone().unwrap_or_else(|| wtype.style.clone()),
         accent: opts.accent.clone().unwrap_or_else(|| wtype.accent.clone()),
         options: opts.options.clone(),
+        monitor: String::new(),
         col: 0,
         row: 0,
     };

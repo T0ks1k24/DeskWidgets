@@ -113,6 +113,80 @@ pub fn install_menu_entry() -> bool {
     write_atomic(&data_home().join("applications").join(format!("{}.desktop", paths::GALLERY_ID)), &text).is_ok()
 }
 
+// entries left behind by an upgrade or a move
+/// The words of an `Exec=` or registry command line: split on spaces, quotes keep a word together.
+/// Backslashes are left alone (Windows paths are full of them).
+fn words(line: &str) -> Vec<String> {
+    let (mut words, mut word, mut quote) = (Vec::new(), String::new(), None);
+    for c in line.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => word.push(c),
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c.is_whitespace() => {
+                if !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+            }
+            None => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words
+}
+
+/// True when a command that used to start DeskWidgets cannot do it any more: it runs the Python version
+/// (`python -m deskwidgets`, gone after the upgrade to 4.0) or a program that no longer exists.
+fn is_stale(line: &str, exists: impl Fn(&str) -> bool) -> bool {
+    let words = words(line);
+    if words.windows(2).any(|w| w[0] == "-m" && w[1] == "deskwidgets") {
+        return true;
+    }
+    words.first().is_some_and(|program| std::path::Path::new(program).is_absolute() && !exists(program))
+}
+
+fn broken(line: &str) -> bool {
+    is_stale(line, |program| std::path::Path::new(program).exists())
+}
+
+fn exec_of(desktop_file: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(desktop_file).ok()?;
+    text.lines().find_map(|l| l.strip_prefix("Exec=")).map(str::to_string)
+}
+
+/// Points the autostart entry, the menu entry and the gallery shortcut at this executable when what they
+/// start is gone. The service does this on every start. Entries that work, and ones you removed, stay as
+/// they are.
+pub fn repair() {
+    if paths::isolated() {
+        return;
+    }
+    if cfg!(windows) {
+        if windows_impl::run_key_command().is_some_and(|c| broken(&c)) {
+            log("the autostart entry pointed at an old installation; fixed");
+            windows_impl::set_run_key(true);
+            windows_impl::install_start_menu();
+        }
+        return;
+    }
+    if exec_of(&autostart_file()).is_some_and(|c| broken(&c)) && set_autostart(true) {
+        log("the autostart entry pointed at an old installation; fixed");
+    }
+    let menu = data_home().join("applications").join(format!("{}.desktop", paths::GALLERY_ID));
+    if exec_of(&menu).is_some_and(|c| broken(&c)) {
+        // a packaged menu entry must not stay hidden behind the old per-user one
+        let _ = std::fs::remove_file(&menu);
+        install_menu_entry();
+        log("the menu entry pointed at an old installation; fixed");
+    }
+    if hotkey_state().is_some_and(|h| h.registered && broken(&h.command)) {
+        gsettings(&["set", &keybinding_schema(), "command", &gallery_command()]);
+        log("the gallery shortcut pointed at an old installation; fixed");
+    }
+}
+
 // GNOME: Super+Alt+W opens the gallery
 fn gsettings(args: &[&str]) -> Option<String> {
     let (code, out) = util::run_command("gsettings", args, std::time::Duration::from_secs(10));
@@ -134,16 +208,50 @@ fn format_path_list(list: &[String]) -> String {
     format!("[{}]", list.iter().map(|p| format!("'{p}'")).collect::<Vec<_>>().join(", "))
 }
 
+fn keybinding_schema() -> String {
+    format!("{MEDIA_KEYS}.custom-keybinding:{KEYBINDING_PATH}")
+}
+
+fn gallery_command() -> String {
+    command(&["gallery"]).iter().map(|a| shell_quote(a)).collect::<Vec<_>>().join(" ")
+}
+
+/// What GNOME has for the gallery shortcut.
+pub struct HotkeyState {
+    pub registered: bool,
+    pub binding: String,
+    pub command: String,
+}
+
+/// None off GNOME.
+pub fn hotkey_state() -> Option<HotkeyState> {
+    if !is_gnome() {
+        return None;
+    }
+    let list = gsettings(&["get", MEDIA_KEYS, "custom-keybindings"]).and_then(|raw| parse_path_list(&raw));
+    let registered = list.is_some_and(|l| l.iter().any(|p| p == KEYBINDING_PATH));
+    let read = |key| {
+        let value = if registered { gsettings(&["get", &keybinding_schema(), key]) } else { None };
+        value.map(|v| v.trim_matches('\'').to_string()).unwrap_or_default()
+    };
+    Some(HotkeyState { registered, binding: read("binding"), command: read("command") })
+}
+
+/// Whether the shortcut starts something that exists.
+pub fn hotkey_works(state: &HotkeyState) -> bool {
+    state.registered && !broken(&state.command)
+}
+
 pub fn set_hotkey(enabled: bool) -> bool {
     if !is_gnome() || paths::isolated() {
         return false;
     }
     let Some(raw) = gsettings(&["get", MEDIA_KEYS, "custom-keybindings"]) else { return false };
     let Some(mut current) = parse_path_list(&raw) else { return false };
-    let schema = format!("{MEDIA_KEYS}.custom-keybinding:{KEYBINDING_PATH}");
+    let schema = keybinding_schema();
     let known = current.iter().any(|p| p == KEYBINDING_PATH);
     if enabled {
-        let command = command(&["gallery"]).iter().map(|a| shell_quote(a)).collect::<Vec<_>>().join(" ");
+        let command = gallery_command();
         for (key, value) in [("name", tr("Віджети робочого столу", "Desktop widgets").to_string()), ("command", command), ("binding", HOTKEY.to_string())] {
             gsettings(&["set", &schema, key, &value]);
         }
@@ -199,11 +307,12 @@ mod windows_impl {
         format!("\"{}\" run", paths::exe().display())
     }
 
+    pub fn run_key_command() -> Option<String> {
+        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, KEY_READ).and_then(|key| key.get_value("DeskWidgets")).ok()
+    }
+
     pub fn run_key_present() -> bool {
-        RegKey::predef(HKEY_CURRENT_USER)
-            .open_subkey_with_flags(RUN_KEY, KEY_READ)
-            .and_then(|key| key.get_value::<String, _>("DeskWidgets"))
-            .is_ok()
+        run_key_command().is_some()
     }
 
     pub fn set_run_key(enabled: bool) -> bool {
@@ -242,6 +351,9 @@ mod windows_impl {
 
 #[cfg(not(windows))]
 mod windows_impl {
+    pub fn run_key_command() -> Option<String> {
+        None
+    }
     pub fn run_key_present() -> bool {
         false
     }
@@ -270,5 +382,17 @@ mod tests {
         let line = desktop_exec(&["run"]);
         assert!(line.ends_with(" run"));
         assert_eq!(shell_quote("a b"), "'a b'");
+    }
+
+    #[test]
+    fn entries_of_the_python_version_are_stale() {
+        let exists = |p: &str| p != "/gone/deskwidgets";
+        assert!(is_stale("/usr/bin/python3 -m deskwidgets run", exists));
+        assert!(is_stale("env \"PYTHONPATH=/src\" /usr/bin/python3 -m deskwidgets gallery", exists));
+        assert!(is_stale(r#""C:\Python 312\pythonw.exe" -m deskwidgets run"#, exists));
+        assert!(is_stale("/gone/deskwidgets run", exists));
+        assert!(!is_stale("/usr/bin/deskwidgets run", exists));
+        assert!(!is_stale("deskwidgets gallery", exists), "found through PATH");
+        assert_eq!(words(r#""a b" 'c d' e"#), ["a b", "c d", "e"]);
     }
 }

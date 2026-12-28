@@ -47,7 +47,29 @@ pub fn run_checks() -> i32 {
             row(format!("{}{}", tr("заряд миші ", "mouse battery "), m.name), m.access, format!("{}{}", tr("потрібне правило udev, виконайте: ", "needs the udev rule, run: "), crate::cli::udev_command()));
         }
     }
+    hotkey_row(&s, &mut row);
     row(tr("сервіс працює", "service running").into(), crate::service::ipc::is_running(), format!("({}: deskwidgets)", tr("запустіть", "start it")));
     println!("{}: {}  ·  {}: {}", tr("Віджети", "Widgets"), paths::builtin_widgets().display(), tr("мої", "mine"), paths::user_widgets().display());
     if ok { 0 } else { 1 }
+}
+
+/// The gallery hotkey: Windows registers it in the service, GNOME keeps it as a custom shortcut.
+fn hotkey_row(s: &settings::Settings, row: &mut impl FnMut(String, bool, String)) {
+    if cfg!(windows) {
+        row(tr("гаряча клавіша Ctrl+Alt+W", "hotkey Ctrl+Alt+W").into(), s.hotkey, format!("({})", tr("вимкнена в налаштуваннях", "switched off in the settings")));
+        return;
+    }
+    let name = tr("гаряча клавіша", "hotkey");
+    let Some(state) = crate::platform::integration::hotkey_state() else {
+        let note = tr("не GNOME: прив’яжіть до клавіші команду deskwidgets gallery", "not GNOME: bind `deskwidgets gallery` to a key");
+        row(name.into(), false, format!("({note})"));
+        return;
+    };
+    let note = if state.registered {
+        tr("запускає те, чого вже немає; перезапустіть сервіс", "starts something that is gone; restart the service")
+    } else {
+        tr("не створена: deskwidgets setup", "not created: deskwidgets setup")
+    };
+    let note = if s.hotkey { note.to_string() } else { format!("({})", tr("вимкнена в налаштуваннях", "switched off in the settings")) };
+    row(format!("{name} {}", state.binding), crate::platform::integration::hotkey_works(&state), note);
 }

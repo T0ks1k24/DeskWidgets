@@ -123,8 +123,10 @@ fn the_screen_is_reported_and_the_dpi_follows_xft() {
     let _dir = common::isolated();
     let server = server_or_skip!();
     let mut backend = X11Backend::new(Some(&server.display)).unwrap();
-    assert_eq!(backend.work_area(), (0, 0, 1280, 800));
-    assert_eq!(backend.dpi_scale(), 1.0);
+    let monitors = backend.monitors();
+    let first = &monitors[0];
+    assert_eq!((first.x, first.y, first.width, first.height), (0, 0, 1280, 800));
+    assert_eq!((first.primary, first.scale), (true, 1.0));
     assert_eq!(parse_xft_dpi("Xft.antialias: 1\nXft.dpi: 144\n"), Some(144.0));
     assert_eq!(parse_xft_dpi("Xft.dpi:\t96.5"), Some(96.5));
     assert_eq!(parse_xft_dpi("Xft.hinting: 1"), None);

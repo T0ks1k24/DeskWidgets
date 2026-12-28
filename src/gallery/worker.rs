@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 use serde_json::Value;
@@ -101,8 +101,10 @@ pub fn spawn_ipc(ctx: egui::Context) -> Ipc {
         .name("gallery-ipc".into())
         .spawn(move || {
             while let Ok(call) = rx.recv() {
-                let result = if !ipc::ensure_running(Duration::from_secs(8)) {
-                    Err(format!("The DeskWidgets service did not start (see {})", crate::core::paths::service_log().display()))
+                let result = if call.command == "restart" {
+                    restart_service().map(|()| Value::Null)
+                } else if !ipc::ensure_running(Duration::from_secs(8)) {
+                    Err(not_started())
                 } else {
                     ipc::request(&call.command, call.args, Duration::from_secs(6)).map_err(|e| e.to_string())
                 };
@@ -114,4 +116,24 @@ pub fn spawn_ipc(ctx: egui::Context) -> Ipc {
         })
         .ok();
     Ipc { calls, answers }
+}
+
+fn not_started() -> String {
+    format!("The DeskWidgets service did not start (see {})", crate::core::paths::service_log().display())
+}
+
+/// Stops the running service and starts a fresh one. Takes a few seconds.
+fn restart_service() -> Result<(), String> {
+    if ipc::is_running() {
+        let _ = ipc::request("quit", serde_json::json!({}), Duration::from_secs(6));
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while ipc::is_running() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+    if ipc::ensure_running(Duration::from_secs(8)) {
+        Ok(())
+    } else {
+        Err(not_started())
+    }
 }

@@ -17,6 +17,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::core::monitors::Monitor;
+
 pub mod integration;
 pub mod null;
 #[cfg(windows)]
@@ -44,7 +46,7 @@ pub enum Event {
     Moved { win: WinId, x: i32, y: i32 },
     /// The window was destroyed from outside.
     Closed { win: WinId },
-    /// A new resolution, work area or DPI.
+    /// A monitor was plugged in or unplugged, or has a new resolution, work area or DPI.
     ScreenChanged,
     /// A timer set with `set_timer` is due.
     Timer(u64),
@@ -85,13 +87,9 @@ pub trait Host {
     fn set_timer(&mut self, delay: Duration, token: u64) -> TimerId;
     fn cancel_timer(&mut self, id: TimerId);
 
-    /// (x, y, width, height) in pixels of the usable area of the primary monitor
-    /// (without a Windows taskbar; on Linux the whole screen).
-    fn work_area(&mut self) -> (i32, i32, i32, i32);
-    /// 1.0 for 96 dpi, 1.5 for 144 dpi ... (the widgets are drawn that much larger).
-    fn dpi_scale(&mut self) -> f64 {
-        1.0
-    }
+    /// Every connected monitor, the primary one first; never empty. The area of each is what widgets may use
+    /// (without a Windows taskbar; on Linux the whole monitor, the settings keep a margin for panels).
+    fn monitors(&mut self) -> Vec<Monitor>;
 
     // optional desktop integration; backends return false when the platform has no equivalent
     /// A notification-area icon whose menu has `items` (None = separator); a chosen item is `Event::TrayItem(index)`.

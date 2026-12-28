@@ -44,6 +44,9 @@ else
     BINARY="$SRC/target/release/deskwidgets"
 fi
 
+# the Python version (3.x) lived in a virtual environment here
+rm -rf "$PREFIX/share/deskwidgets/venv"
+
 mkdir -p "$PREFIX/bin" "$PREFIX/share/applications" "$PREFIX/share/icons/hicolor/scalable/apps"
 # replace, never write through: an older install left a symlink here that points into /usr/bin
 rm -f "$PREFIX/bin/deskwidgets" "$PREFIX/share/applications/$APP_ID.Gallery.desktop" \

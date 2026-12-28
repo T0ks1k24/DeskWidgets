@@ -4,6 +4,7 @@ pub mod doctor;
 pub mod grid;
 pub mod i18n;
 pub mod layout;
+pub mod monitors;
 pub mod paths;
 pub mod scaffold;
 pub mod settings;

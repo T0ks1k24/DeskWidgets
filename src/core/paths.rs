@@ -136,6 +136,11 @@ pub fn service_log() -> PathBuf {
     cache().join("service.log")
 }
 
+/// Errors of the gallery when it is started by the service, a hotkey or a menu.
+pub fn gallery_log() -> PathBuf {
+    cache().join("gallery.log")
+}
+
 // data shipped inside the executable
 pub fn data() -> &'static Path {
     super::assets::data_dir()

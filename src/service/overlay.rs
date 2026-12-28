@@ -2,9 +2,9 @@
 use std::f64::consts::PI;
 
 use super::daemon::Daemon;
-use crate::core::catalog::cells_of;
-use crate::core::grid::{Cell, BASE_RADIUS};
-use crate::engine::canvas::{new_surface, Context};
+use crate::core::grid::{Cell, Grid, BASE_RADIUS};
+use crate::core::util::log;
+use crate::engine::canvas::{new_surface, Context, Surface};
 use crate::platform::{Host, WinId};
 
 // Readable on any wallpaper: a translucent dark fill shows on light pictures, the light outline on dark ones,
@@ -14,10 +14,12 @@ const CELL_STROKES: [([f64; 4], f64); 2] = [([0.0, 0.0, 0.0, 0.30], 3.5), ([1.0,
 const TARGET_FILL: [f64; 4] = [0.04, 0.52, 1.0, 0.38];
 const TARGET_STROKES: [([f64; 4], f64); 2] = [([1.0, 1.0, 1.0, 0.85], 4.5), ([0.04, 0.52, 1.0, 1.0], 2.5)];
 
-/// A click-through window over the grid. It is redrawn only when the target cell changes.
+/// A click-through window over the grid of one monitor: the one the dragged widget is over, so it moves to
+/// another monitor when the widget does. It is redrawn only when the target cell changes.
 #[derive(Default)]
 pub struct Overlay {
     pub window: Option<WinId>,
+    pub monitor: String,
     /// None: nothing drawn yet; Some(None): drawn, and there is no free spot for the widget.
     pub target: Option<Option<Cell>>,
 }
@@ -27,33 +29,45 @@ impl Daemon {
         if !self.settings.show_grid || self.overlay.window.is_some() {
             return;
         }
-        let grid = &self.grid;
-        let width = (grid.cols * grid.pitch - grid.gap + 2) as u32;
-        let height = (grid.rows * grid.pitch - grid.gap + 2) as u32;
-        let origin = (self.origin.0 + grid.x0 - 1, self.origin.1 + grid.y0 - 1);
+        let Some(instance) = self.instances.get(id) else { return };
+        let (monitor, requested, window) = (instance.monitor.clone(), instance.requested, instance.window);
+        self.overlay_open(host, &monitor);
+        let pos = window.and_then(|w| host.position(w)).unwrap_or(requested);
+        self.overlay_update(host, id, pos);
+    }
+
+    fn overlay_open(&mut self, host: &mut dyn Host, monitor: &str) {
+        let screen = self.screens.get(monitor);
+        let grid = self.layout.grid_of(&screen.id);
+        let (width, height) = overlay_size(grid);
+        let origin = (screen.x + grid.x0 - 1, screen.y + grid.y0 - 1);
+        let monitor = screen.id.clone();
         match host.create_window("deskwidgets-grid", width, height, origin.0, origin.1, true) {
             Ok(win) => {
-                self.overlay.window = Some(win);
-                self.overlay.target = None;
-                let pos = self.instances.get(id).and_then(|i| i.window).and_then(|w| host.position(w)).or_else(|| self.instances.get(id).map(|i| i.requested));
-                if let Some(pos) = pos {
-                    self.overlay_update(host, id, pos);
-                }
+                self.overlay = Overlay { window: Some(win), monitor, target: None };
             }
-            Err(e) => crate::core::util::log(format!("cannot show the grid: {e}")),
+            Err(e) => log(format!("cannot show the grid: {e}")),
         }
     }
 
     pub fn overlay_update(&mut self, host: &mut dyn Host, id: &str, pos: (i32, i32)) {
+        if self.overlay.window.is_none() {
+            return;
+        }
+        let (monitor, (col, row)) = self.nearest_cell(id, pos);
+        if monitor != self.overlay.monitor {
+            self.overlay_hide(host);
+            self.overlay_open(host, &monitor);
+        }
         let Some(win) = self.overlay.window else { return };
-        let Some(inst) = self.layout.get(id).cloned() else { return };
-        let (col, row) = self.nearest_cell(id, pos);
-        let spot = self.layout.grid.free_near(col, row, &inst.size, &self.layout.taken(Some(id)));
+        let Some(inst) = self.layout.get(id) else { return };
+        let size = inst.size.clone();
+        let spot = self.layout.grid_of(&monitor).free_near(col, row, &size, &self.layout.taken(&monitor, Some(id)));
         if self.overlay.target == Some(spot) {
             return;
         }
         self.overlay.target = Some(spot);
-        if let Some(surface) = self.draw_overlay(&inst.size, spot, id) {
+        if let Some(surface) = self.draw_overlay(&size, spot) {
             host.present(win, &surface.borrow());
         }
     }
@@ -65,16 +79,14 @@ impl Daemon {
         self.overlay.target = None;
     }
 
-    fn draw_overlay(&self, size: &str, spot: Option<Cell>, dragged: &str) -> Option<crate::engine::canvas::Surface> {
-        let grid = &self.grid;
-        let width = (grid.cols * grid.pitch - grid.gap + 2) as u32;
-        let height = (grid.rows * grid.pitch - grid.gap + 2) as u32;
+    fn draw_overlay(&self, size: &str, spot: Option<Cell>) -> Option<Surface> {
+        let grid = self.layout.grid_of(&self.overlay.monitor);
+        let (width, height) = overlay_size(grid);
         let surface = new_surface(width, height)?;
         let mut cr = Context::new(surface.clone(), self.fonts.clone());
         let radius = (BASE_RADIUS * grid.scale).round();
-        let taken = self.layout.taken(None);
-        let target_cells = spot.map(|(c, r)| crate::core::grid::Grid::cells(c, r, size)).unwrap_or_default();
-        let _ = dragged;
+        let taken = self.layout.taken(&self.overlay.monitor, None);
+        let target_cells = spot.map(|(c, r)| Grid::cells(c, r, size)).unwrap_or_default();
         let cell = grid.cell as f64;
         for col in 0..grid.cols {
             for row in 0..grid.rows {
@@ -86,11 +98,14 @@ impl Daemon {
         }
         if let Some((col, row)) = spot {
             let (w, h) = grid.card_px(size);
-            let _ = cells_of(size);
             rounded(&mut cr, 1.0 + (col * grid.pitch) as f64, 1.0 + (row * grid.pitch) as f64, w as f64, h as f64, radius, TARGET_FILL, &TARGET_STROKES);
         }
         Some(surface)
     }
+}
+
+fn overlay_size(grid: &Grid) -> (u32, u32) {
+    ((grid.cols * grid.pitch - grid.gap + 2) as u32, (grid.rows * grid.pitch - grid.gap + 2) as u32)
 }
 
 fn rounded(cr: &mut Context, x: f64, y: f64, w: f64, h: f64, r: f64, fill: [f64; 4], strokes: &[([f64; 4], f64)]) {

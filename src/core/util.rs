@@ -160,6 +160,42 @@ pub fn which(program: &str) -> Option<std::path::PathBuf> {
     None
 }
 
+/// A log file for the output of a child process starts over when it grows past this.
+const CHILD_LOG_LIMIT: u64 = 200_000;
+
+/// Starts a process that does not depend on this one (its own session, no console window). Its error output
+/// is appended to `error_log`, or thrown away.
+pub fn spawn_detached(mut command: std::process::Command, error_log: Option<&std::path::Path>) -> std::io::Result<()> {
+    use std::process::Stdio;
+    let errors = error_log.and_then(|path| {
+        path.parent().map(std::fs::create_dir_all);
+        let full = std::fs::metadata(path).map(|m| m.len() > CHILD_LOG_LIMIT).unwrap_or(false);
+        std::fs::OpenOptions::new().create(true).append(!full).write(true).truncate(full).open(path).ok()
+    });
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(errors.map(Stdio::from).unwrap_or_else(Stdio::null));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        unsafe {
+            command.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000 | 0x0000_0008); // CREATE_NO_WINDOW | DETACHED_PROCESS
+    }
+    let mut child = command.spawn()?;
+    // reap it when it ends, so finished children do not stay around as zombies
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

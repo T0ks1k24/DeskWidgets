@@ -1,4 +1,4 @@
-//! DeskWidgets 1.x and 2.x drew every widget with its own `conky` process, and 3.0 was a Python service.
+//! DeskWidgets 1.x and 2.x drew every widget with its own `conky` process, and 3.x was a Python service.
 //! When this version starts on a machine that still has those running, stop them so the widgets do not appear twice.
 #[cfg(target_os = "linux")]
 pub fn stop_old_versions() {
@@ -25,10 +25,23 @@ pub fn stop_old_versions() {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Windows has no conky; what may be left is the Python service of 3.x, which would keep drawing its own
+/// widgets and hold the hotkey.
+#[cfg(windows)]
+pub fn stop_old_versions() {
+    if std::env::var_os("DESKWIDGETS_KEEP_OLD").is_some() || crate::core::paths::isolated() {
+        return;
+    }
+    const SCRIPT: &str = "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | \
+        Where-Object { $_.CommandLine -match 'deskwidgets(\\.exe|-script\\.pyw)?\"?(\\s+run)?\\s*$' } | \
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force }";
+    crate::core::util::run_command("powershell", &["-NoProfile", "-Command", SCRIPT], std::time::Duration::from_secs(15));
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn stop_old_versions() {}
 
-/// A conky process of a 1.x/2.x widget, or the Python service of 2.x/3.0 (`python3 .../bin/deskwidgets run`).
+/// A conky process of a 1.x/2.x widget, or the Python service of 2.x/3.x (`python3 .../bin/deskwidgets [run]`).
 pub fn is_old_widget(argv: &[String]) -> bool {
     let Some(first) = argv.first() else { return false };
     let program = first.rsplit('/').next().unwrap_or("");
@@ -39,8 +52,9 @@ pub fn is_old_widget(argv: &[String]) -> bool {
         return false;
     }
     let script = argv.get(1).map(String::as_str).unwrap_or("");
-    let runs = argv.get(2).map(String::as_str) == Some("run");
-    (script.ends_with("/bin/deskwidgets") && runs) || (script == "-m" && argv.get(2).map(String::as_str) == Some("deskwidgets") && argv.get(3).map(String::as_str) == Some("run"))
+    let service = |rest: &[String]| rest.first().is_none_or(|command| command == "run");
+    (script.ends_with("/bin/deskwidgets") && service(&argv[2..]))
+        || (script == "-m" && argv.get(2).map(String::as_str) == Some("deskwidgets") && service(&argv[3..]))
 }
 
 #[cfg(test)]
@@ -56,6 +70,8 @@ mod tests {
         assert!(is_old_widget(&v(&["conky", "-c", "/home/u/.config/conky/mac/widgets.conf"])));
         assert!(is_old_widget(&v(&["/usr/bin/python3", "/usr/bin/deskwidgets", "run"])));
         assert!(is_old_widget(&v(&["python3", "-m", "deskwidgets", "run"])));
+        assert!(is_old_widget(&v(&["python3", "/usr/bin/deskwidgets"])), "started from a terminal");
+        assert!(!is_old_widget(&v(&["python3", "-m", "deskwidgets", "gallery"])));
         assert!(!is_old_widget(&v(&["/usr/bin/deskwidgets", "run"])), "this version is not an old one");
         assert!(!is_old_widget(&v(&["conky", "-c", "/etc/other.conf"])));
         assert!(!is_old_widget(&v(&["python3", "script.py"])));

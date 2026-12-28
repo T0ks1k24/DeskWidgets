@@ -4,8 +4,7 @@
 //! * a widget dragged with the mouse (or moved with Super+drag by the window manager) snaps to the
 //!   nearest free grid cell when you let go; the grid is shown while you drag
 //! * feeds widgets live data (`providers`: media player, calendars, Docker, batteries)
-//! * is controlled through `service/ipc.rs`: add, remove, configure, move, arrange, reload, settings,
-//!   gallery, notify, list, status, quit
+//! * is controlled through `service/ipc.rs` (the commands are in `service/commands.rs`)
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
@@ -14,15 +13,15 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{json, Value};
 
 use super::instance::WidgetInstance;
 use super::ipc::{ControlServer, Request};
 use super::legacy;
 use super::overlay::Overlay;
+use super::screens::Screens;
 use crate::core::catalog::{self, Types};
-use crate::core::grid::{round_half_even, Grid};
-use crate::core::i18n::{set_lang, tr, tr_owned};
+use crate::core::grid::Cell;
+use crate::core::i18n::{set_lang, tr};
 use crate::core::layout::Layout;
 use crate::core::settings::{self, Settings};
 use crate::core::util::log;
@@ -54,8 +53,7 @@ pub struct Daemon {
     pub hub: Rc<ServiceHub>,
     pub types: Types,
     pub layout: Layout,
-    pub grid: Grid,
-    pub origin: (i32, i32),
+    pub screens: Screens,
     pub instances: BTreeMap<String, WidgetInstance>,
     pub windows: HashMap<WinId, String>,
     pub overlay: Overlay,
@@ -84,8 +82,8 @@ impl Daemon {
         set_lang(&lang);
         let fonts = Arc::new(FontMap::new(&settings.font)); // before anything is drawn
         let types = catalog::discover();
-        let (grid, origin) = build_grid(host, &settings);
-        let mut layout = Layout::new(grid.clone(), types.clone(), settings.clone());
+        let (screens, grids) = Screens::read(host, &settings);
+        let mut layout = Layout::new(grids, types.clone(), settings.clone());
         layout.load();
         layout.save();
         let mut daemon = Daemon {
@@ -97,8 +95,7 @@ impl Daemon {
             hub,
             types,
             layout,
-            grid,
-            origin,
+            screens,
             instances: BTreeMap::new(),
             windows: HashMap::new(),
             overlay: Overlay::default(),
@@ -118,7 +115,8 @@ impl Daemon {
             daemon.start_instance(host, &id);
         }
         daemon.setup_desktop_integration(host);
-        log(format!("DeskWidgets {VERSION}: {} widgets on a {}×{} grid", daemon.instances.len(), daemon.grid.cols, daemon.grid.rows));
+        let grids: Vec<String> = daemon.layout.grids.iter().map(|(m, g)| format!("{m} {}×{}", g.cols, g.rows)).collect();
+        log(format!("DeskWidgets {VERSION}: {} widgets on {}", daemon.instances.len(), grids.join(", ")));
         daemon
     }
 
@@ -151,23 +149,28 @@ impl Daemon {
     }
 
     // settings and geometry
-    pub fn window_xy(&self, col: i32, row: i32) -> (i32, i32) {
-        let (gx, gy) = self.grid.window_xy(col, row);
-        (gx + self.origin.0, gy + self.origin.1)
+    /// Where the window of a widget on cell (col, row) of `monitor` goes on the desktop.
+    pub fn window_xy(&self, monitor: &str, col: i32, row: i32) -> (i32, i32) {
+        let screen = self.screens.get(monitor);
+        let (x, y) = self.layout.grid_of(&screen.id).window_xy(col, row);
+        (x + screen.x, y + screen.y)
     }
 
-    /// The cell nearest to a window at `pos` (already corrected by the window manager's offset).
-    pub fn nearest_cell(&self, id: &str, pos: (i32, i32)) -> (i32, i32) {
-        let Some(instance) = self.instances.get(id) else { return (0, 0) };
-        let size = self.layout.get(id).map(|i| i.size.clone()).unwrap_or_else(|| "small".into());
+    /// (monitor, cell) for the window of widget `id` at `pos`: the monitor under the middle of the window and
+    /// the cell there that is nearest to its corner, free or not.
+    pub fn nearest_cell(&self, id: &str, pos: (i32, i32)) -> (String, Cell) {
+        let home = || (self.layout.home().to_string(), (0, 0));
+        let (Some(instance), Some(inst)) = (self.instances.get(id), self.layout.get(id)) else { return home() };
+        let screen = self.screens.at_point(pos.0 + instance.size_px.0 as i32 / 2, pos.1 + instance.size_px.1 as i32 / 2);
         let (x, y) = instance.window_origin(pos);
-        self.grid.nearest_cell(x - self.origin.0, y - self.origin.1, &size)
+        (screen.id.clone(), self.layout.grid_of(&screen.id).nearest_cell(x - screen.x, y - screen.y, &inst.size))
     }
 
-    fn rebuild_grid(&mut self, host: &mut dyn Host) {
-        let (grid, origin) = build_grid(host, &self.settings);
-        self.grid = grid;
-        self.origin = origin;
+    pub(super) fn read_screens(&mut self, host: &mut dyn Host) {
+        let (screens, grids) = Screens::read(host, &self.settings);
+        self.screens = screens;
+        self.layout.regrid(grids);
+        self.layout.save();
     }
 
     /// A monitor was plugged in or the resolution changed: lay the widgets out again (debounced).
@@ -182,9 +185,7 @@ impl Daemon {
 
     fn apply_screen(&mut self, host: &mut dyn Host) {
         self.screen_timer = None;
-        self.rebuild_grid(host);
-        self.layout.regrid(self.grid.clone());
-        self.layout.save();
+        self.read_screens(host);
         self.restart_all(host);
     }
 
@@ -257,156 +258,6 @@ impl Daemon {
         }
     }
 
-    // the control interface (ipc.rs); every handler returns something JSON-able
-    pub fn handle(&mut self, host: &mut dyn Host, command: &str, args: &Value) -> Result<Value, String> {
-        let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_string);
-        let need = |key: &str| text(key).ok_or_else(|| format!("missing argument: {key}"));
-        match command {
-            "ping" => Ok(json!("pong")),
-            "status" => {
-                let running: Vec<&String> = self.instances.iter().filter(|(_, w)| w.running()).map(|(id, _)| id).collect();
-                Ok(json!({"version": VERSION, "pid": std::process::id(), "widgets": self.instances.len(), "running": running}))
-            }
-            "list" => Ok(serde_json::to_value(&self.layout.instances).unwrap_or(Value::Null)),
-            "add" => self.cmd_add(host, &need("type")?),
-            "remove" => self.cmd_remove(host, &need("id")?),
-            "configure" => self.cmd_configure(host, &need("id")?, args.get("patch").unwrap_or(&Value::Null)),
-            "move" => {
-                let (col, row) = (args.get("col").and_then(Value::as_i64), args.get("row").and_then(Value::as_i64));
-                let (Some(col), Some(row)) = (col, row) else { return Err("missing argument: col, row".into()) };
-                self.cmd_move(host, &need("id")?, col as i32, row as i32)
-            }
-            "arrange" => {
-                self.cmd_arrange(host);
-                Ok(Value::Null)
-            }
-            "reload" => {
-                self.cmd_reload(host);
-                Ok(Value::Null)
-            }
-            "settings" => {
-                self.cmd_settings(host);
-                Ok(Value::Null)
-            }
-            "gallery" => {
-                self.open_gallery(text("configure").as_deref());
-                Ok(Value::Null)
-            }
-            "notify" => {
-                self.notify(host, &need("title")?, &text("body").unwrap_or_default());
-                Ok(Value::Null)
-            }
-            "quit" => {
-                self.after(host, Duration::from_millis(50), TimerAction::Quit);
-                Ok(Value::Null)
-            }
-            other => Err(format!("unknown command: {other}")),
-        }
-    }
-
-    fn cmd_add(&mut self, host: &mut dyn Host, type_id: &str) -> Result<Value, String> {
-        if !self.types.contains_key(type_id) {
-            self.types = catalog::discover();
-            self.layout.reload_types(self.types.clone());
-        }
-        let Some(t) = self.types.get(type_id).cloned() else {
-            return Err(tr_owned(format!("Немає такого віджета: {type_id}"), format!("No such widget: {type_id}")));
-        };
-        if !t.supported() {
-            return Err(tr_owned(format!("«{}» не працює в цій системі", t.title()), format!("\"{}\" does not work on this system", t.title())));
-        }
-        let Some(inst) = self.layout.add(type_id) else {
-            return Err(tr("На сітці немає місця", "The grid is full").to_string());
-        };
-        self.layout.save();
-        self.start_instance(host, &inst.id);
-        self.sync_services();
-        log(format!("{}: added at ({}, {})", inst.id, inst.col, inst.row));
-        Ok(json!(inst.id))
-    }
-
-    fn cmd_remove(&mut self, host: &mut dyn Host, id: &str) -> Result<Value, String> {
-        if self.layout.remove(id).is_none() {
-            return Err(format!("no such widget: {id}"));
-        }
-        self.stop_instance(host, id);
-        self.layout.save();
-        self.sync_services();
-        log(format!("{id}: removed"));
-        Ok(Value::Null)
-    }
-
-    fn cmd_configure(&mut self, host: &mut dyn Host, id: &str, patch: &Value) -> Result<Value, String> {
-        let Some(inst) = self.layout.configure(id, patch) else { return Err(format!("no such widget: {id}")) };
-        self.layout.save();
-        if self.instances.contains_key(id) {
-            self.instance_restart(host, id);
-            self.place(host, id, inst.col, inst.row);
-        } else {
-            self.start_instance(host, id);
-        }
-        Ok(Value::Null)
-    }
-
-    fn cmd_move(&mut self, host: &mut dyn Host, id: &str, col: i32, row: i32) -> Result<Value, String> {
-        if self.layout.get(id).is_none() {
-            return Err(format!("no such widget: {id}"));
-        }
-        let Some((c, r)) = self.layout.move_to(id, col, row) else { return Err(tr("Тут немає місця", "No room there").to_string()) };
-        if self.instances.contains_key(id) {
-            self.place(host, id, c, r);
-        }
-        self.layout.save();
-        Ok(json!([c, r]))
-    }
-
-    /// Packs every widget onto the grid again, outer columns first.
-    fn cmd_arrange(&mut self, host: &mut dyn Host) {
-        for id in self.layout.arrange() {
-            if let Some(inst) = self.layout.get(&id).cloned() {
-                if self.instances.contains_key(&id) {
-                    self.place(host, &id, inst.col, inst.row);
-                }
-            }
-        }
-        self.layout.save();
-        log("widgets arranged");
-    }
-
-    /// Re-reads the widget folders (new or edited widgets) and restarts every widget.
-    fn cmd_reload(&mut self, host: &mut dyn Host) {
-        self.types = catalog::discover();
-        self.layout.reload_types(self.types.clone());
-        let gone: Vec<String> = self
-            .instances
-            .keys()
-            .filter(|id| self.layout.get(id).map(|i| !self.types.contains_key(&i.kind)).unwrap_or(true))
-            .cloned()
-            .collect();
-        for id in gone {
-            self.stop_instance(host, &id);
-        }
-        self.restart_all(host);
-        log("widgets reloaded");
-    }
-
-    /// Settings were changed in the gallery: apply them.
-    fn cmd_settings(&mut self, host: &mut dyn Host) {
-        let old_font = self.settings.font.clone();
-        self.settings = settings::load();
-        self.lang = settings::language(&self.settings);
-        set_lang(&self.lang);
-        if self.settings.font != old_font {
-            self.fonts = Arc::new(FontMap::new(&self.settings.font));
-        }
-        self.rebuild_grid(host);
-        self.layout.settings = self.settings.clone();
-        self.layout.regrid(self.grid.clone());
-        self.layout.save();
-        self.restart_all(host);
-        log("settings applied");
-    }
-
     fn drain_requests(&mut self, host: &mut dyn Host) {
         while let Ok(request) = self.requests.try_recv() {
             let result = self.handle(host, &request.command, &request.args);
@@ -448,26 +299,25 @@ impl App for Daemon {
     }
 }
 
-fn build_grid(host: &mut dyn Host, s: &Settings) -> (Grid, (i32, i32)) {
-    let (x, y, width, height) = host.work_area();
-    let dpi = host.dpi_scale();
-    let px = |v: i32| round_half_even(v as f64 * dpi);
-    (Grid::new(width, height, s.scale * dpi, px(s.gap), px(s.margin_side), px(s.margin_top), px(s.margin_bottom)), (x, y))
-}
-
-/// Starts `deskwidgets gallery` as a separate process.
+/// Starts `deskwidgets gallery` as a separate process. Its errors go to gallery.log next to service.log:
+/// nobody sees the output of a process started from here.
 pub fn open_gallery_process(configure: Option<&str>) {
-    let mut args = vec!["gallery".to_string()];
+    let mut args = vec!["gallery"];
     if let Some(id) = configure {
-        args.extend(["--configure".to_string(), id.to_string()]);
+        args.extend(["--configure", id]);
     }
-    crate::engine::hostapi::run_background(&paths::exe().to_string_lossy(), &args, None);
+    let mut command = crate::core::util::command(paths::exe());
+    command.args(args);
+    if let Err(e) = crate::core::util::spawn_detached(command, Some(&paths::gallery_log())) {
+        log(format!("cannot open the gallery: {e}"));
+    }
 }
 
 /// Runs until `quit`. Returns the process exit code.
 pub fn run() -> i32 {
     paths::ensure_dirs();
     legacy::stop_old_versions();
+    platform::integration::repair(); // after an upgrade, autostart may still point at the old installation
     let mut backend = match platform::create_backend() {
         Ok(b) => b,
         Err(e) => {

@@ -1,12 +1,13 @@
 //! A headless backend for tests: no display, windows are plain objects, time only moves when the test says so.
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tiny_skia::Pixmap;
 
 use super::{App, Backend, Button, Event, Host, TimerId, TimerQueue, WakeFlag, Waker, WinId};
+use crate::core::monitors::Monitor;
 
 pub struct NullWindow {
     pub title: String,
@@ -23,6 +24,8 @@ pub struct NullWindow {
 pub struct NullBackend {
     pub screen: (i32, i32),
     pub scale: f64,
+    /// Set for a test with several monitors; empty means the one screen above.
+    pub monitor_list: Vec<Monitor>,
     pub windows: HashMap<WinId, NullWindow>,
     pub tray: Option<Vec<Option<String>>>,
     pub notifications: Vec<(String, String)>,
@@ -40,6 +43,7 @@ impl NullBackend {
         NullBackend {
             screen,
             scale,
+            monitor_list: Vec::new(),
             windows: HashMap::new(),
             tray: None,
             notifications: Vec::new(),
@@ -174,12 +178,12 @@ impl Host for NullBackend {
         self.timers.cancel(id);
     }
 
-    fn work_area(&mut self) -> (i32, i32, i32, i32) {
-        (0, 0, self.screen.0, self.screen.1)
-    }
-
-    fn dpi_scale(&mut self) -> f64 {
-        self.scale
+    fn monitors(&mut self) -> Vec<Monitor> {
+        if !self.monitor_list.is_empty() {
+            return self.monitor_list.clone();
+        }
+        let (width, height) = self.screen;
+        vec![Monitor { id: "screen".into(), x: 0, y: 0, width, height, primary: true, scale: self.scale }]
     }
 
     fn create_tray(&mut self, _tooltip: &str, _icon: &Path, items: Vec<Option<String>>) -> bool {
@@ -212,7 +216,6 @@ impl Host for NullBackend {
 impl Backend for NullBackend {
     fn run(&mut self, app: &mut dyn App) {
         // real time, for a quick smoke test; tests normally call flush/advance themselves
-        let _ = Mutex::new(());
         while !self.quit_requested {
             self.now = Instant::now();
             self.flush(app);

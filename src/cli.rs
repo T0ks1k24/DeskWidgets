@@ -43,7 +43,28 @@ fn cmd_run() -> i32 {
     crate::service::daemon::run()
 }
 
+/// A window opened by a shortcut or a menu has no terminal, so its errors would vanish: keep them in
+/// gallery.log. The line written here also shows whether a key press got this far.
+#[cfg(unix)]
+fn errors_to_file() {
+    use std::io::IsTerminal;
+    use std::os::fd::AsRawFd;
+    if std::io::stderr().is_terminal() || paths::isolated() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(paths::cache());
+    let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(paths::gallery_log()) else { return };
+    // SAFETY: both descriptors are open; 2 stays valid after `file` is closed
+    unsafe { libc::dup2(file.as_raw_fd(), 2) };
+    let display = std::env::var("WAYLAND_DISPLAY").or_else(|_| std::env::var("DISPLAY")).unwrap_or_else(|_| "none".into());
+    crate::core::util::log(format!("gallery started (display {display})"));
+}
+
+#[cfg(not(unix))]
+fn errors_to_file() {}
+
 fn cmd_gallery(configure: Option<&str>, page: Option<&str>) -> i32 {
+    errors_to_file();
     crate::gallery::run(configure, page)
 }
 

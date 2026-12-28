@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{channel, Sender};
 use std::time::Duration;
 
+use deskwidgets::core::monitors::Monitor;
 use deskwidgets::core::paths;
 use deskwidgets::platform::null::NullBackend;
 use deskwidgets::platform::{Backend, Button, Event};
@@ -23,8 +24,13 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
-    let dir = common::isolated();
+    fixture_in(common::isolated(), |_| {})
+}
+
+/// A service in `dir` (which may already hold settings and a layout) on a screen set up by `screen`.
+fn fixture_in(dir: tempfile::TempDir, screen: impl FnOnce(&mut NullBackend)) -> Fixture {
     let mut backend = NullBackend::new((1920, 1080), 1.0);
+    screen(&mut backend);
     let (tx, rx) = channel();
     let mut daemon = Daemon::start_with(&mut backend, rx, Rc::new(ServiceHub::disabled()));
     let gallery = Rc::new(RefCell::new(Vec::new()));
@@ -35,8 +41,6 @@ fn fixture() -> Fixture {
 
 impl Fixture {
     fn call(&mut self, command: &str, args: Value) -> Result<Value, String> {
-        use deskwidgets::platform::Host as _;
-        let _ = self.backend.work_area();
         self.daemon.handle(&mut self.backend, command, &args)
     }
 
@@ -58,7 +62,7 @@ impl Fixture {
     }
 
     fn cell_xy(&self, col: i32, row: i32) -> (i32, i32) {
-        self.daemon.window_xy(col, row)
+        self.daemon.window_xy("screen", col, row)
     }
 
     fn layout_of(&self, id: &str) -> (i32, i32) {
@@ -89,7 +93,7 @@ fn startup_opens_one_presented_window_per_widget_on_its_grid_cell() {
         assert!(w.presented >= 1);
         assert!(w.title.starts_with("deskwidget:"));
         assert_eq!((w.x, w.y), f.cell_xy(inst.col, inst.row));
-        assert_eq!((w.width as i32, w.height as i32), f.daemon.grid.window_px(&inst.size));
+        assert_eq!((w.width as i32, w.height as i32), f.daemon.layout.grid().window_px(&inst.size));
     }
 }
 
@@ -142,7 +146,7 @@ fn configure_restarts_with_the_new_size_and_style() {
     f.call("configure", json!({"id": "clock", "patch": {"size": "medium", "style": "neon"}})).unwrap();
     let new = f.window("clock");
     assert!(f.backend.windows[&old].closed);
-    assert_eq!((f.backend.windows[&new].width as i32, f.backend.windows[&new].height as i32), f.daemon.grid.window_px("medium"));
+    assert_eq!((f.backend.windows[&new].width as i32, f.backend.windows[&new].height as i32), f.daemon.layout.grid().window_px("medium"));
     assert_eq!(f.daemon.layout.get("clock").unwrap().style, "neon");
 }
 
@@ -173,10 +177,10 @@ fn settings_change_applies_the_grid() {
     let mut f = fixture();
     std::fs::write(paths::settings(), json!({"scale": 1.5, "gap": 10}).to_string()).unwrap();
     f.call("settings", json!({})).unwrap();
-    assert_eq!(f.daemon.grid.scale, 1.5);
-    assert_eq!(f.daemon.grid.gap, 10);
+    assert_eq!(f.daemon.layout.grid().scale, 1.2, "the largest size there is");
+    assert_eq!(f.daemon.layout.grid().gap, 10);
     for inst in &f.daemon.layout.instances {
-        assert!(f.daemon.grid.fits(inst.col, inst.row, &inst.size));
+        assert!(f.daemon.layout.grid().fits(inst.col, inst.row, &inst.size));
     }
     // a font change is applied without restarting the process
     std::fs::write(paths::settings(), json!({"font": "DejaVu Sans"}).to_string()).unwrap();
@@ -215,7 +219,7 @@ fn dragging_moves_the_window_with_the_pointer_and_snaps_on_release() {
     f.backend.flush(&mut f.daemon);
     assert_eq!(f.pos(win), (start.0 + 60, start.1 + 50), "the window follows the pointer");
     assert_eq!(f.overlays(), 1, "the grid is shown while dragging");
-    let pitch = f.daemon.grid.pitch;
+    let pitch = f.daemon.layout.grid().pitch;
     f.backend.motion_root(win, px + 40 + 2 * pitch + 10, py + 40 + pitch - 7);
     f.backend.release(win, 40 + 2 * pitch + 10, 40 + pitch - 7, Button::Left);
     f.backend.flush(&mut f.daemon);
@@ -279,7 +283,7 @@ fn locked_widgets_do_not_move() {
 fn the_window_manager_moving_a_window_snaps_it_once_it_stops() {
     let mut f = fixture();
     let win = f.window("clock");
-    let pitch = f.daemon.grid.pitch;
+    let pitch = f.daemon.layout.grid().pitch;
     let (x, y) = f.pos(win);
     f.backend.wm_move(win, x + pitch + 13, y + 9);
     f.backend.advance(&mut f.daemon, Duration::from_millis(100));
@@ -318,9 +322,9 @@ fn a_resolution_change_lays_the_widgets_out_again() {
     f.backend.screen = (900, 700);
     f.backend.inject(Event::ScreenChanged);
     f.backend.advance(&mut f.daemon, Duration::from_millis(1000));
-    assert!(f.daemon.grid.cols <= 4);
+    assert!(f.daemon.layout.grid().cols <= 4);
     for inst in &f.daemon.layout.instances {
-        assert!(f.daemon.grid.fits(inst.col, inst.row, &inst.size));
+        assert!(f.daemon.layout.grid().fits(inst.col, inst.row, &inst.size));
     }
     for (_, w) in f.backend.open_windows().iter().filter(|(_, w)| !w.click_through) {
         assert!(w.x < 900);
@@ -330,11 +334,11 @@ fn a_resolution_change_lays_the_widgets_out_again() {
 #[test]
 fn high_dpi_scales_cells() {
     let mut f = fixture();
-    let small = f.daemon.grid.cell;
+    let small = f.daemon.layout.grid().cell;
     f.backend.scale = 2.0;
     f.backend.inject(Event::ScreenChanged);
     f.backend.advance(&mut f.daemon, Duration::from_millis(1000));
-    assert_eq!(f.daemon.grid.cell, small * 2);
+    assert_eq!(f.daemon.layout.grid().cell, small * 2);
 }
 
 #[test]
@@ -350,6 +354,109 @@ fn tray_hotkey_and_notifications_go_through_the_backend() {
     f.backend.inject(Event::TrayItem(3));
     f.backend.flush(&mut f.daemon);
     assert!(f.backend.quit_requested);
+}
+
+// ---------------------------------------------------------------------------------------------
+// several monitors
+fn monitor(id: &str, x: i32, scale: f64) -> Monitor {
+    Monitor { id: id.into(), x, y: 0, width: 1920, height: 1080, primary: x == 0, scale }
+}
+
+/// A 1.0 primary monitor on the left and a 2.0 one on its right, both showing widgets.
+fn two_monitors() -> Fixture {
+    let dir = common::isolated();
+    std::fs::write(paths::settings(), json!({"monitors": ["left", "right"]}).to_string()).unwrap();
+    fixture_in(dir, |backend| backend.monitor_list = vec![monitor("left", 0, 1.0), monitor("right", 1920, 2.0)])
+}
+
+fn size_of(f: &Fixture, id: &str) -> (i32, i32) {
+    let w = &f.backend.windows[&f.window(id)];
+    (w.width as i32, w.height as i32)
+}
+
+#[test]
+fn the_monitor_list_says_which_ones_carry_widgets() {
+    let mut f = fixture();
+    f.backend.monitor_list = vec![monitor("left", 0, 1.0), monitor("right", 1920, 1.0)];
+    let list = f.call("monitors", json!({})).unwrap();
+    assert_eq!(list[0]["id"], json!("left"));
+    assert_eq!((list[0]["primary"].clone(), list[1]["primary"].clone()), (json!(true), json!(false)));
+    assert_eq!(list[1]["enabled"], json!(false), "only the primary monitor until the settings say otherwise");
+}
+
+#[test]
+fn a_widget_on_another_monitor_is_placed_there_and_drawn_at_its_dpi() {
+    let mut f = two_monitors();
+    let id = f.call("add", json!({"type": "clock", "monitor": "right"})).unwrap().as_str().unwrap().to_string();
+    let inst = f.daemon.layout.get(&id).unwrap().clone();
+    assert_eq!(inst.monitor, "right");
+    assert_eq!(f.pos(f.window(&id)), f.daemon.window_xy("right", inst.col, inst.row));
+    assert!(f.pos(f.window(&id)).0 >= 1920 - f.daemon.layout.grid_of("right").margin);
+    assert_eq!(size_of(&f, &id), f.daemon.layout.grid_of("right").window_px(&inst.size));
+    f.call("configure", json!({"id": id, "patch": {"monitor": "left"}})).unwrap();
+    assert_eq!(size_of(&f, &id), f.daemon.layout.grid().window_px(&inst.size));
+}
+
+#[test]
+fn dragging_to_the_other_monitor_takes_the_grid_and_the_widget_along() {
+    let mut f = two_monitors();
+    let win = f.window("clock");
+    let (x, y) = f.pos(win);
+    f.backend.press(win, 40, 40, Button::Left);
+    f.backend.motion_root(win, x + 60, y + 60);
+    f.backend.flush(&mut f.daemon);
+    let grid_at = |f: &Fixture| f.backend.open_windows().iter().find(|(_, w)| w.click_through).map(|(_, w)| w.x).unwrap();
+    assert!(grid_at(&f) < 1920);
+    f.backend.motion_root(win, 2600, 400);
+    f.backend.flush(&mut f.daemon);
+    assert!(grid_at(&f) >= 1920, "the grid followed");
+    assert_eq!(f.overlays(), 1);
+    f.backend.release(win, 40, 40, Button::Left);
+    f.backend.flush(&mut f.daemon);
+    let inst = f.daemon.layout.get("clock").unwrap().clone();
+    assert_eq!(inst.monitor, "right");
+    let new = f.window("clock");
+    assert_ne!(new, win, "another DPI, so a new window of another size");
+    assert_eq!(f.pos(new), f.daemon.window_xy("right", inst.col, inst.row));
+    assert!(std::fs::read_to_string(paths::layout()).unwrap().contains("\"monitor\": \"right\""));
+}
+
+#[test]
+fn unplugging_a_monitor_brings_its_widgets_back() {
+    let mut f = two_monitors();
+    f.call("add", json!({"type": "clock", "monitor": "right"})).unwrap();
+    f.backend.monitor_list.truncate(1);
+    f.backend.inject(Event::ScreenChanged);
+    f.backend.advance(&mut f.daemon, Duration::from_millis(1000));
+    assert!(f.daemon.layout.instances.iter().all(|i| i.monitor == "left"));
+    assert!(f.backend.open_windows().iter().all(|(_, w)| w.x < 1920));
+    assert_eq!(f.widgets_on_screen(), f.daemon.layout.instances.len());
+}
+
+// ---------------------------------------------------------------------------------------------
+// an upgrade from the Python version
+#[test]
+fn files_written_by_3_1_0_are_taken_over_as_they_are() {
+    let dir = common::isolated();
+    let settings = json!({"language": "uk", "scale": 0.8, "gap": 16, "margin_top": 44, "margin_bottom": 88, "margin_side": 24,
+        "monitors": ["left", "right"], "font": "auto", "default_style": "neon", "default_accent": "auto",
+        "autostart": true, "hotkey": false, "show_grid": false, "lock": true, "_setup_done": true});
+    let layout = json!({"version": 3, "instances": [
+        {"id": "weather", "type": "weather", "size": "medium", "style": "glass", "accent": "auto",
+         "options": {"city": "Lviv", "title": "Львів"}, "monitor": "right", "col": 2, "row": 1},
+        {"id": "my_thing", "type": "my_thing", "size": "small", "style": "neon", "accent": "auto", "options": {}, "monitor": "left", "col": 3, "row": 0}
+    ]});
+    std::fs::write(paths::settings(), settings.to_string()).unwrap();
+    std::fs::write(paths::layout(), layout.to_string()).unwrap();
+    deskwidgets::core::scaffold::create("my_thing", None).unwrap(); // a widget the user wrote
+    let f = fixture_in(dir, |backend| backend.monitor_list = vec![monitor("left", 0, 1.0), monitor("right", 1920, 1.0)]);
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(paths::layout()).unwrap()).unwrap();
+    assert_eq!(saved, layout, "nothing moved and nothing was lost");
+    assert_eq!(f.widgets_on_screen(), 2);
+    let s = &f.daemon.settings;
+    assert_eq!((s.scale, s.lock, s.show_grid, s.hotkey, s.default_style.as_str()), (0.8, true, false, false, "neon"));
+    assert_eq!(s.monitors, ["left", "right"]);
+    assert_eq!(s.extra.get("_setup_done"), Some(&json!(true)));
 }
 
 // ---------------------------------------------------------------------------------------------
