@@ -14,16 +14,32 @@ Thanks for helping! The easiest and most welcome contribution is **a new widget*
 5. No blocking work in `draw()`: network and slow commands go into a helper started from `tick()`
    behind `L.due(...)`.
 6. Move the folder into `widgets/` and open a pull request with a screenshot.
+7. If it needs something Linux-only (or Windows-only), say so in `widget.json` (`"platforms": ["linux"]`), and
+   prefer `L.sys`/`L.service`/`L.run` over shell commands so it works on both.
 
 ## Code
 
-* Python: the standard library + PyGObject only; run `make check`.
-* Lua: Lua 5.3/5.4 as embedded in conky; keep widgets self-contained, put shared helpers in
-  `engine/lib.lua` (and document them).
-* Keep the UI bilingual (`tr('український', 'English')`).
-* `make deb` must still build.
+* Rust (stable, edition 2021). Platform-specific code stays in `src/platform/` and `src/providers/` behind
+  `cfg(unix)` / `cfg(windows)`; everything else must build and behave the same on both. No `unsafe` outside the few
+  system calls that need it (`libc`, `windows`).
+* Lua: 5.4 (embedded by mlua); keep widgets self-contained, put shared helpers in `lua/lib.lua` (and document them in
+  docs/creating-widgets.md). Network access from a widget goes through `L.http` / `L.download`, never a blocking call.
+* Keep the UI bilingual (`tr("український", "English")`).
+* `make check` (format, clippy without warnings, tests) and `make deb` must pass.
+
+```sh
+cargo test                  # core, engine (every widget renders), service, providers
+xvfb-run -a cargo test      # on a headless Linux box with Xvfb: also the X11 backend tests (they skip without Xvfb)
+cargo check --target x86_64-pc-windows-gnu --all-targets   # the Windows backend compiles
+make run                    # run from the checkout; widgets are read from widgets/
+```
+
+Every widget is rendered in every size in the tests, so a widget that errors fails the build. The X11 backend is tested
+against a virtual X display (Xvfb, driven with XTest). The Win32 backend has no tests against a real desktop: please test on a real Windows desktop before changing `src/platform/win32/`.
 
 ## Releases
 
-Tag `vX.Y.Z` after bumping `VERSION` in `deskwidgets/__init__.py` and `CHANGELOG.md`; the GitHub
-workflow builds the `.deb` and attaches it to the release.
+Bump `version` in `Cargo.toml` (and `Cargo.lock`), add the `CHANGELOG.md` entry, then tag `vX.Y.Z`. The GitHub
+workflow tests on Linux and Windows, builds the `.deb`, `.rpm`, AppImage, `setup.exe` and Windows zip, and attaches
+them to the release. It refuses a tag that does not match `Cargo.toml`. The same installers are built on every pull
+request, without publishing them.
