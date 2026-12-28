@@ -49,13 +49,13 @@ jobs:
             libxkbcommon-dev libwayland-dev libx11-dev
       - name: Tests (Linux, with a virtual X display for the X11 backend)
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test --locked
+        run: xvfb-run -a cargo test --locked --no-fail-fast
       - name: Lints (Windows code is only compiled there)
         if: runner.os == 'Windows'
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests (Windows)
         if: runner.os == 'Windows'
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
 
   # the installers are built on every pull request, so a release cannot be the first time they run
   linux-packages:

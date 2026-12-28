@@ -484,7 +484,8 @@ fn unplugging_a_monitor_brings_its_widgets_back() {
 #[test]
 fn files_written_by_3_1_0_are_taken_over_as_they_are() {
     let dir = common::isolated();
-    let settings = json!({"language": "uk", "scale": 0.8, "gap": 16, "margin_top": 44, "margin_bottom": 88, "margin_side": 24,
+    // the language is one for the whole process: anything but "en" here breaks tests running beside this one
+    let settings = json!({"language": "en", "scale": 0.8, "gap": 16, "margin_top": 44, "margin_bottom": 88, "margin_side": 24,
         "monitors": ["left", "right"], "font": "auto", "default_style": "neon", "default_accent": "auto",
         "autostart": true, "hotkey": false, "show_grid": false, "lock": true, "_setup_done": true});
     let layout = json!({"version": 3, "instances": [

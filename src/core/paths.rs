@@ -222,7 +222,11 @@ mod tests {
         let mounted = Path::new("/tmp/.mount_Desk/usr/bin/deskwidgets");
         let vars = || (Some("/tmp/.mount_Desk".into()), Some("/home/u/DeskWidgets.AppImage".into()));
         assert_eq!(appimage(mounted, vars().0, vars().1), Some("/home/u/DeskWidgets.AppImage".into()));
-        assert_eq!(appimage(Path::new("/usr/bin/deskwidgets"), vars().0, vars().1), None, "started by some other AppImage");
+        assert_eq!(
+            appimage(Path::new("/usr/bin/deskwidgets"), vars().0, vars().1),
+            None,
+            "started by some other AppImage"
+        );
         assert_eq!(appimage(mounted, None, vars().1), None);
     }
 }

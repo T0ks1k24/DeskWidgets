@@ -445,11 +445,17 @@ mod tests {
 
     #[test]
     fn entries_of_the_python_version_are_stale() {
-        let exists = |p: &str| p != "/gone/deskwidgets";
+        // "absolute" means something else on Windows
+        let gone = if cfg!(windows) {
+            r"C:\gone\deskwidgets.exe"
+        } else {
+            "/gone/deskwidgets"
+        };
+        let exists = |p: &str| p != gone;
         assert!(is_stale("/usr/bin/python3 -m deskwidgets run", exists));
         assert!(is_stale("env \"PYTHONPATH=/src\" /usr/bin/python3 -m deskwidgets gallery", exists));
         assert!(is_stale(r#""C:\Python 312\pythonw.exe" -m deskwidgets run"#, exists));
-        assert!(is_stale("/gone/deskwidgets run", exists));
+        assert!(is_stale(&format!("\"{gone}\" run"), exists));
         assert!(!is_stale("/usr/bin/deskwidgets run", exists));
         assert!(!is_stale("deskwidgets gallery", exists), "found through PATH");
         assert_eq!(words(r#""a b" 'c d' e"#), ["a b", "c d", "e"]);

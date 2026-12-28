@@ -602,7 +602,8 @@ mod tests {
     fn a_google_all_day_event_and_a_timed_one() {
         let ics = "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261109\r\nDTEND;VALUE=DATE:20261110\r\nUID:a\r\nDESCRIPTION:long\r\n description\r\nSUMMARY:Cultural Workers\\, Folk Artists Day\r\nBEGIN:VALARM\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\n";
         let from = ts("20261101T000000");
-        let found = occurrences(ics, from, from + 8 * 86400);
+        // all-day events are in local time: the window ends well after the 9th in every zone
+        let found = occurrences(ics, from, from + 10 * 86400);
         assert_eq!(found.len(), 1);
         assert!(found[0].allday);
         assert_eq!(found[0].title, "Cultural Workers, Folk Artists Day");
