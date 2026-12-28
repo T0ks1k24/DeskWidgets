@@ -101,7 +101,7 @@ struct WinState {
 
 thread_local! {
     static WINDOWS: RefCell<HashMap<isize, Rc<WinState>>> = RefCell::new(HashMap::new());
-    static EVENTS: RefCell<VecDeque<Event>> = RefCell::new(VecDeque::new());
+    static EVENTS: RefCell<VecDeque<Event>> = const { RefCell::new(VecDeque::new()) };
     static CONTROL: Cell<isize> = const { Cell::new(0) };
     static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
     static HOTKEY: Cell<Option<i32>> = const { Cell::new(None) };

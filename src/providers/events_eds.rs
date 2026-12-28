@@ -439,6 +439,12 @@ impl Events {
     }
 }
 
+impl Default for Events {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 struct Opened {
     path: String,
     bus: String,

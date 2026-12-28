@@ -22,6 +22,12 @@ impl Docker {
     }
 }
 
+impl Default for Docker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// {available, containers: [{name, image, state, status}]} from the output of `docker ps`.
 pub fn parse(output: &str) -> Value {
     let containers: Vec<Value> = output

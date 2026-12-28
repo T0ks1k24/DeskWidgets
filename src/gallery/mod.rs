@@ -4,6 +4,7 @@
 //! * Add: every widget type (built-in and your own) by category. Add as many copies as you like.
 //! * Settings: language, widget size, monitors, font, defaults, autostart, hotkey, grid helper,
 //!   your own widgets folder and "create a widget".
+//!
 //! Each widget's settings page is built from its widget.json, so third-party widgets get one too.
 //! Right-clicking a widget runs `deskwidgets configure <id>`, which opens just its settings.
 #[cfg(feature = "gallery")]

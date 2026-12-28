@@ -90,11 +90,14 @@ pub struct Laid {
     bbox: Option<[f64; 4]>, // em, y up
 }
 
+/// Loaded faces by (family, weight); None for one that cannot be loaded.
+type FaceCache = HashMap<(String, u16), Option<Arc<LoadedFace>>>;
+
 pub struct FontMap {
     db: Database,
     family: String, // the user's choice, "auto" = the system's
     windows: bool,
-    faces: Mutex<HashMap<(String, u16), Option<Arc<LoadedFace>>>>,
+    faces: Mutex<FaceCache>,
     glyphs: Mutex<HashMap<(usize, char), Arc<GlyphData>>>,
     cjk: OnceLock<String>,
     fallbacks: OnceLock<Vec<String>>,

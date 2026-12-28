@@ -31,6 +31,12 @@ impl Media {
     }
 }
 
+impl Default for Media {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// "Spotify.exe" or "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic" -> a readable name.
 pub fn player_name(app_id: &str) -> String {
     let name = app_id.split('!').next().unwrap_or("").split('_').next().unwrap_or("");

@@ -44,6 +44,9 @@ impl Services for NoServices {
     }
 }
 
+/// How a widget shows a notification: (title, body).
+pub type Notify = Rc<dyn Fn(&str, &str)>;
+
 #[derive(Clone)]
 pub struct WidgetContext {
     pub inst: Instance, // the layout entry: id, size, style, accent, options
@@ -56,7 +59,7 @@ pub struct WidgetContext {
     pub images: Rc<RefCell<ImageCache>>,
     pub services: Rc<dyn Services>,
     pub demo: bool, // show sample data (gallery thumbnails, previews)
-    pub notify: Rc<dyn Fn(&str, &str)>,
+    pub notify: Notify,
 }
 
 impl WidgetContext {

@@ -224,12 +224,10 @@ impl Gallery {
         );
         let mut monitors = self.monitors.clone();
         ui::section(ui, tr("Монітори", "Monitors"), Some(note), |ui, rows| {
-            for i in 0..monitors.len() {
-                let label = monitors[i].label.clone();
+            for (i, monitor) in monitors.iter_mut().enumerate() {
+                let label = monitor.label.clone();
                 rows.row(ui, &label, "", |ui| {
-                    let mut on = monitors[i].enabled;
-                    if ui::toggle(ui, &mut on).changed() {
-                        monitors[i].enabled = on;
+                    if ui::toggle(ui, &mut monitor.enabled).changed() {
                         changed = Some(i);
                     }
                 });

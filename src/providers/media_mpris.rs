@@ -121,6 +121,12 @@ impl Media {
     }
 }
 
+impl Default for Media {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 fn list_players(conn: &Connection) -> Result<Vec<String>, String> {
     let reply = conn
         .call_method(

@@ -102,10 +102,7 @@ impl Daemon {
                 }
                 rounded(
                     &mut cr,
-                    1.0 + (col * grid.pitch) as f64,
-                    1.0 + (row * grid.pitch) as f64,
-                    cell,
-                    cell,
+                    (1.0 + (col * grid.pitch) as f64, 1.0 + (row * grid.pitch) as f64, cell, cell),
                     radius,
                     CELL_FILL,
                     &CELL_STROKES,
@@ -116,10 +113,7 @@ impl Daemon {
             let (w, h) = grid.card_px(size);
             rounded(
                 &mut cr,
-                1.0 + (col * grid.pitch) as f64,
-                1.0 + (row * grid.pitch) as f64,
-                w as f64,
-                h as f64,
+                (1.0 + (col * grid.pitch) as f64, 1.0 + (row * grid.pitch) as f64, w as f64, h as f64),
                 radius,
                 TARGET_FILL,
                 &TARGET_STROKES,
@@ -136,7 +130,7 @@ fn overlay_size(grid: &Grid) -> (u32, u32) {
     )
 }
 
-fn rounded(cr: &mut Context, x: f64, y: f64, w: f64, h: f64, r: f64, fill: [f64; 4], strokes: &[([f64; 4], f64)]) {
+fn rounded(cr: &mut Context, (x, y, w, h): (f64, f64, f64, f64), r: f64, fill: [f64; 4], strokes: &[([f64; 4], f64)]) {
     cr.new_sub_path();
     cr.arc(x + w - r, y + r, r, -PI / 2.0, 0.0);
     cr.arc(x + w - r, y + h - r, r, 0.0, PI / 2.0);

@@ -130,7 +130,7 @@ pub trait Backend: Host {
 pub fn create_backend() -> Result<Box<dyn Backend>, String> {
     #[cfg(windows)]
     {
-        return Ok(Box::new(win32::Win32Backend::new()?));
+        Ok(Box::new(win32::Win32Backend::new()?))
     }
     #[cfg(unix)]
     {

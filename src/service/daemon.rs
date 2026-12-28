@@ -43,6 +43,9 @@ pub enum TimerAction {
     Quit,
 }
 
+/// Opens the gallery, or the settings of one widget (its id).
+pub type GalleryLauncher = Box<dyn FnMut(Option<&str>)>;
+
 pub struct Daemon {
     pub settings: Settings,
     pub lang: String,
@@ -58,7 +61,7 @@ pub struct Daemon {
     pub overlay: Overlay,
     pub tray: bool,
     /// What opens the gallery (tests replace it).
-    pub gallery_launcher: Box<dyn FnMut(Option<&str>)>,
+    pub gallery_launcher: GalleryLauncher,
     pub notifications: Rc<RefCell<Vec<(String, String)>>>,
     requests: Receiver<Request>,
     server: Option<ControlServer>,

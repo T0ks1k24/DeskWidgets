@@ -658,7 +658,7 @@ mod tests {
         let b = l.add("clock", Some("B")).unwrap();
         assert_eq!((a.monitor.as_str(), b.monitor.as_str()), ("A", "B"));
         assert_eq!((a.col, a.row), (b.col, b.row), "the same cell is free on the other monitor");
-        assert_eq!(l.move_to(&a.id, b.col, b.row, Some("B")).is_some(), true);
+        assert!(l.move_to(&a.id, b.col, b.row, Some("B")).is_some());
         assert_eq!(l.get(&a.id).unwrap().monitor, "B");
         assert_ne!((l.get(&a.id).unwrap().col, l.get(&a.id).unwrap().row), (b.col, b.row));
         let moved = l.configure(&a.id, &json!({"monitor": "A"})).unwrap();

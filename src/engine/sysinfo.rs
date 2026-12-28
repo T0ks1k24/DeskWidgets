@@ -572,7 +572,7 @@ pub fn default_interface(networks: &Networks, address: Option<&str>) -> Option<S
         }
     }
     // offline or odd routing: the first interface with a real IPv4 address
-    let mut names: Vec<&String> = networks.iter().map(|(n, _)| n).collect();
+    let mut names: Vec<&String> = networks.keys().collect();
     names.sort();
     for name in names {
         let lowered = name.to_lowercase();

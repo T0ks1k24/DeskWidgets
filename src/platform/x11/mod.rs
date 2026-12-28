@@ -410,12 +410,11 @@ impl X11Backend {
                 }
             }
             XEvent::RandrScreenChangeNotify(_) | XEvent::RandrNotify(_) => self.screen_dirty = true,
-            XEvent::Error(e) => {
+            XEvent::Error(e)
                 // a widget window can vanish between two calls (BadWindow, BadDrawable): that must not end the process
-                if !matches!(e.error_kind, x11rb::protocol::ErrorKind::Window | x11rb::protocol::ErrorKind::Drawable) {
+                if !matches!(e.error_kind, x11rb::protocol::ErrorKind::Window | x11rb::protocol::ErrorKind::Drawable) => {
                     log(format!("X error {:?} in request {}.{}", e.error_kind, e.major_opcode, e.minor_opcode));
                 }
-            }
             _ => {}
         }
     }
