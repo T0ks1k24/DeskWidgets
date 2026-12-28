@@ -40,7 +40,7 @@ The files are plain JSON if you prefer an editor or want to keep them in your do
 | `gap` | pixels between widgets (not in the gallery any more: the grid takes care of itself; edit it here if you must) |
 | `monitors` | ids of the monitors that show widgets, e.g. `["DP-1", "HDMI-1"]` (names from `xrandr` on Linux, `\\.\DISPLAY2` on Windows; the gallery lists them). `[]` = the primary monitor only. Monitors that are not plugged in are skipped; if none of them is, the primary one is used |
 | `margin_top`, `margin_bottom`, `margin_side` | free space around the grid (top bar, dock); also file-only |
-| `font` | text font family; `auto` = Ubuntu Sans if installed, else the system's sans-serif (Linux), Segoe UI (Windows). Applies after the service restarts (done for you when you change it in the gallery). Icons are bundled |
+| `font` | text font family; `auto` = Ubuntu Sans if installed, else the system's sans-serif (Linux), Segoe UI (Windows). Applies right away when you change it in the gallery. Icons are bundled |
 | `default_style`, `default_accent` | style and colour for newly added widgets (`auto` = the widget's own) |
 | `autostart` | start with the session (`~/.config/autostart/io.github.toksik.DeskWidgets.desktop`; the `Run` registry key on Windows) |
 | `hotkey` | <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd> (GNOME custom shortcut) or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd> (Windows) opens the gallery |
@@ -107,7 +107,7 @@ rule with your `idVendor`/`idProduct` from `lsusb` and open an issue so it can b
 * The gallery (hotkey, tray icon, right click) did not open: its errors are in `gallery.log` next to `service.log`;
   `deskwidgets gallery` in a terminal shows them directly.
 * `deskwidgets status` shows whether the service runs.
-* A widget makes everything stutter: the log says "a frame took …s" — slow work belongs in a helper script (see the widget guide).
+* A widget makes everything stutter: the log says "a frame took …s" — slow work belongs in a background download or a helper program (see the widget guide).
 * A widget shows an error on its card: the message comes from its `widget.lua`.
 * "Now playing" is empty with snap Firefox when DeskWidgets was started from an app that has its own
   AppArmor profile (e.g. a VS Code terminal): start it from the session (autostart, app menu) instead.

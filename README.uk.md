@@ -16,17 +16,15 @@
   невідомих пристроїв), батарея (+ Bluetooth-пристрої та ігрові миші Pulsar/Kysona на 2.4 ГГц), Docker, нотатка, відлік, картинка, курс НБУ і
   **аніме**: нові серії з AniList, манґа-годинник, аніме-фраза.
 * **Сітка**: перетягніть віджет мишею — з’явиться сітка, і він стане в найближчу вільну клітинку.
-* **Один параметр розміру**: Налаштування → Розмір віджетів, від 50 % до 120 %. Сітка підлаштовується сама:
-  менші віджети — менші клітинки, і їх більше, а кожен віджет лишається на своєму місці на екрані.
-* **Кілька моніторів**: позначте монітори, на яких показувати віджети (Налаштування → Монітори). Кожен має власну
-  сітку (на Windows і власний DPI); перетягніть віджет на інший монітор або виберіть монітор у його налаштуваннях.
-* **Три розміри** для кожного віджета: маленький (1×1), середній (2×1), великий (2×2).
+* **Три розміри** для кожного віджета: маленький (1×1), середній (2×1), великий (2×2) і загальний
+  масштаб віджетів від 80 % до 150 %.
 * **Дев’ять стилів** — Скло, Графіт, Світлий, Кольоровий, Сакура, Манґа, Неон і без фону (темний чи
   світлий текст) — та **13 кольорів акценту**, що тонують картку й акценти.
 * **Свої налаштування в кожного віджета** (місто, міста, валюти, текст, дати, картинки…) з живим
   прев’ю. Права кнопка миші на віджеті відкриває їх. Можна додати кілька однакових віджетів.
 * **Свій віджет** пишеться на Lua з простим API для малювання — `deskwidgets new my_widget` створює
   робочу заготовку. Див. [docs/creating-widgets.md](docs/creating-widgets.md) (англійською).
+* Єдиний розмір віджетів від 50 % до 120 % (сітка підлаштовується сама) і **кілька моніторів**.
 * Інтерфейс українською та англійською. Працює у **Windows 10/11** та в Linux (X11 і Wayland через Xwayland).
 
 ![стилі](docs/screenshots/styles-uk.png)
@@ -34,51 +32,65 @@
 
 ## Встановлення
 
-Потрібні Python 3.12+, [pycairo](https://pycairo.readthedocs.io), [lupa](https://github.com/scoder/lupa),
-[psutil](https://github.com/giampaolo/psutil) і [Pillow](https://python-pillow.org); жодної іншої програми для віджетів.
+DeskWidgets — **одна програма** на Rust: віджети, шрифти й іконки всередині неї; для малювання не потрібні ні Cairo,
+ні Python. Жодної іншої програми для віджетів не треба.
 
-### Windows 10 / 11
+Оновлення з 3.x (версія на Python): просто встановіть поверх. Віджети, розташування й налаштування зберігаються.
 
-Встановіть [Python](https://www.python.org/downloads/windows/) (з пунктом «Add python.exe to PATH»), далі в терміналі:
+### Windows 10 / 11 (експериментально)
 
-```bat
-pip install deskwidgets        :: або з клону репозиторію: pip install .
-deskwidgets setup       :: автозапуск і пункт у меню «Пуск»
-deskwidgets             :: запуск; галерею відкриває значок у треї
-```
+Збірка проходить тести, але на справжньому робочому столі її ще ніхто не перевіряв —
+[відгуки](../../issues) вітаються. З [Releases](../../releases) завантажте одне з двох:
 
-За бажанням: `pip install winsdk` додає віджет «Зараз грає» (будь-який плеєр, що видно в панелі гучності).
-Віджети, яким потрібні служби Linux («Події», заряд миші), у галереї не пропонуються.
+* `DeskWidgets-<версія>-windows-x86_64-setup.exe` — встановлюється для поточного користувача, без прав адміністратора;
+* `DeskWidgets-<версія>-windows-x86_64.zip` — розпакуйте будь-куди й запустіть там `deskwidgets gallery`.
+
+Програми не підписані, тому SmartScreen попередить під час першого запуску («Докладніше» → «Усе одно запустити»).
 
 ### Debian, Ubuntu, Mint, Pop!_OS
 
-Завантажте `deskwidgets_<версія>_all.deb` з [Releases](../../releases):
+Завантажте `deskwidgets_<версія>_amd64.deb` з [Releases](../../releases):
 
 ```sh
-sudo apt install ./deskwidgets_*_all.deb
+sudo apt install ./deskwidgets_*_amd64.deb
 ```
 
 Відкрийте **Віджети** в меню програм — перший запуск увімкне автозапуск і
 <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd>.
 
-### Будь-який дистрибутив Linux, з вихідних кодів
-
-Потрібні сеанс X11 або Xwayland (є в GNOME, KDE Plasma…), `python3` з `venv` і — з вашого дистрибутива — прив’язки
-Python. PyGObject + GTK 4 + libadwaita ≥ 1.5 дають рідну галерею та служби «Зараз грає» й «Події»; без них
-DeskWidgets використає галерею на Tk (`python3-tk`) і просто пропустить ці два віджети.
+### Fedora, openSUSE
 
 ```sh
-sudo apt install python3-venv python3-cairo python3-psutil python3-pil python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 \
-                 gir1.2-ecal-2.0 gir1.2-edataserver-1.2 fonts-noto-cjk
+sudo dnf install ./deskwidgets-*.x86_64.rpm        # openSUSE: sudo zypper install ./deskwidgets-*.x86_64.rpm
+```
+
+### AppImage (будь-який дистрибутив, без root)
+
+```sh
+chmod +x DeskWidgets-*-x86_64.AppImage
+./DeskWidgets-*-x86_64.AppImage gallery
+```
+
+Спершу покладіть файл туди, де він лишиться: автозапуск і гаряча клавіша вказують на нього. AppImage не може
+встановити udev-правило для бездротових мишей — потрібну команду покаже `./DeskWidgets-*.AppImage mice`.
+
+### Будь-який дистрибутив Linux, з вихідних кодів
+
+Потрібні сеанс X11 або Xwayland (є в GNOME, KDE Plasma…) і [Rust](https://rustup.rs). Вікну галереї потрібні OpenGL
+(Mesa) і `libxkbcommon` — вони є на кожному робочому столі; для японського тексту в аніме-віджетах поставте CJK-шрифт;
+для «Подій» потрібен Evolution Data Server (він іде з GNOME).
+
+```sh
+sudo apt install build-essential fonts-noto-cjk
 git clone https://github.com/T0ks1k24/DeskWidgets
 cd DeskWidgets
-./install.sh            # у ~/.local; або: sudo ./install.sh --system
+./install.sh            # збирає й ставить у ~/.local; або: sudo ./install.sh --system
 deskwidgets setup       # автозапуск, Super+Alt+W (GNOME), пункт меню
 deskwidgets             # запуск
 ```
 
-Без встановлення: `python3 -m deskwidgets` у теці проєкту. Чого бракує — покаже `deskwidgets doctor`.
-Для Fedora й Arch — див. [README.md](README.md#any-linux-distribution-from-source).
+Без встановлення: `make run` у теці проєкту (віджети читаються з теки, зміни видно після `deskwidgets reload`).
+Чого бракує — покаже `deskwidgets doctor`. Для Fedora й Arch — див. [README.md](README.md#any-linux-distribution-from-source).
 
 **Бездротові ігрові миші** (Pulsar, Kysona, ATK, VXE … з приймачами Compx/CX) повідомляють заряд лише
 власним протоколом — DeskWidgets читає його сам. При встановленні з вихідних кодів один раз потрібне
@@ -110,7 +122,7 @@ deskwidgets reload && deskwidgets add pomodoro
 ```
 
 Віджет — це `widget.json` (назва, розміри, параметри — з них будується вікно налаштувань) і
-`widget.lua` (малювання). Приклади — у [examples/](examples) і [deskwidgets/widgets](deskwidgets/widgets). Пул-реквести з
+`widget.lua` (малювання). Приклади — у [examples/](examples) і [widgets](widgets). Пул-реквести з
 новими віджетами вітаються — див. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Ліцензія
