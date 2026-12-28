@@ -13,7 +13,6 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 
-
 use super::instance::WidgetInstance;
 use super::ipc::{ControlServer, Request};
 use super::legacy;
@@ -23,9 +22,9 @@ use crate::core::catalog::{self, Types};
 use crate::core::grid::Cell;
 use crate::core::i18n::{set_lang, tr};
 use crate::core::layout::Layout;
+use crate::core::paths;
 use crate::core::settings::{self, Settings};
 use crate::core::util::log;
-use crate::core::paths;
 use crate::engine::fonts::FontMap;
 use crate::engine::images::ImageCache;
 use crate::engine::sysinfo::SysInfo;
@@ -116,7 +115,11 @@ impl Daemon {
         }
         daemon.setup_desktop_integration(host);
         let grids: Vec<String> = daemon.layout.grids.iter().map(|(m, g)| format!("{m} {}×{}", g.cols, g.rows)).collect();
-        log(format!("DeskWidgets {VERSION}: {} widgets on {}", daemon.instances.len(), grids.join(", ")));
+        log(format!(
+            "DeskWidgets {VERSION}: {} widgets on {}",
+            daemon.instances.len(),
+            grids.join(", ")
+        ));
         daemon
     }
 
@@ -160,10 +163,17 @@ impl Daemon {
     /// the cell there that is nearest to its corner, free or not.
     pub fn nearest_cell(&self, id: &str, pos: (i32, i32)) -> (String, Cell) {
         let home = || (self.layout.home().to_string(), (0, 0));
-        let (Some(instance), Some(inst)) = (self.instances.get(id), self.layout.get(id)) else { return home() };
-        let screen = self.screens.at_point(pos.0 + instance.size_px.0 as i32 / 2, pos.1 + instance.size_px.1 as i32 / 2);
+        let (Some(instance), Some(inst)) = (self.instances.get(id), self.layout.get(id)) else {
+            return home();
+        };
+        let screen = self
+            .screens
+            .at_point(pos.0 + instance.size_px.0 as i32 / 2, pos.1 + instance.size_px.1 as i32 / 2);
         let (x, y) = instance.window_origin(pos);
-        (screen.id.clone(), self.layout.grid_of(&screen.id).nearest_cell(x - screen.x, y - screen.y, &inst.size))
+        (
+            screen.id.clone(),
+            self.layout.grid_of(&screen.id).nearest_cell(x - screen.x, y - screen.y, &inst.size),
+        )
     }
 
     pub(super) fn read_screens(&mut self, host: &mut dyn Host) {
@@ -269,7 +279,15 @@ impl Daemon {
 impl App for Daemon {
     fn event(&mut self, host: &mut dyn Host, event: Event) {
         match event {
-            Event::Button { win, button, pressed, x, y, root_x, root_y } => self.on_button(host, win, button, pressed, (x, y), (root_x, root_y)),
+            Event::Button {
+                win,
+                button,
+                pressed,
+                x,
+                y,
+                root_x,
+                root_y,
+            } => self.on_button(host, win, button, pressed, (x, y), (root_x, root_y)),
             Event::Motion { win, root_x, root_y, .. } => self.on_motion(host, win, (root_x, root_y)),
             Event::Moved { win, .. } => self.on_moved(host, win),
             Event::Closed { win } => self.on_closed(host, win),

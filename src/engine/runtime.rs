@@ -60,7 +60,15 @@ pub struct WidgetContext {
 }
 
 impl WidgetContext {
-    pub fn new(inst: Instance, wtype: WidgetType, lang: &str, scale: f64, size_px: (u32, u32), fonts: Arc<FontMap>, sysinfo: SysInfo) -> WidgetContext {
+    pub fn new(
+        inst: Instance,
+        wtype: WidgetType,
+        lang: &str,
+        scale: f64,
+        size_px: (u32, u32),
+        fonts: Arc<FontMap>,
+        sysinfo: SysInfo,
+    ) -> WidgetContext {
         WidgetContext {
             inst,
             wtype,
@@ -86,8 +94,18 @@ impl WidgetContext {
         let mut out = Map::new();
         for (key, value) in values {
             let text = match &value {
-                Value::Bool(b) => if *b { "1".to_string() } else { "0".to_string() },
-                Value::Array(items) => items.iter().map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).collect::<Vec<_>>().join(","),
+                Value::Bool(b) => {
+                    if *b {
+                        "1".to_string()
+                    } else {
+                        "0".to_string()
+                    }
+                }
+                Value::Array(items) => items
+                    .iter()
+                    .map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()))
+                    .collect::<Vec<_>>()
+                    .join(","),
                 Value::String(s) => s.clone(),
                 Value::Number(n) if n.is_f64() && n.as_f64().map(|f| f.fract() == 0.0).unwrap_or(false) => format!("{:.1}", n.as_f64().unwrap()),
                 other => other.to_string(),
@@ -114,7 +132,12 @@ impl WidgetRuntime {
         let (width, height) = ctx.size_px;
         let surface = new_surface(width, height).ok_or("the widget is too large")?;
         let lua = Lua::new();
-        let mut runtime = WidgetRuntime { ctx, lua, main: None, surface };
+        let mut runtime = WidgetRuntime {
+            ctx,
+            lua,
+            main: None,
+            surface,
+        };
         runtime.start();
         Ok(runtime)
     }

@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::core::i18n::tr;
-use crate::core::util::{self, log, write_atomic};
 use crate::core::paths;
+use crate::core::util::{self, log, write_atomic};
 
 const HOTKEY: &str = "<Super><Alt>w";
 const KEYBINDING_PATH: &str = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/deskwidgets/";
@@ -43,7 +43,12 @@ pub fn command(args: &[&str]) -> Vec<String> {
 /// An Exec= line (desktop-entry quoting rules).
 fn desktop_exec(args: &[&str]) -> String {
     fn quote(text: &str) -> String {
-        let escaped = text.replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$").replace('%', "%%");
+        let escaped = text
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('`', "\\`")
+            .replace('$', "\\$")
+            .replace('%', "%%");
         if text.is_empty() || text.chars().any(|c| " \t'\"<>~|&;*?#()".contains(c)) {
             format!("\"{escaped}\"")
         } else {
@@ -102,7 +107,11 @@ pub fn install_menu_entry() -> bool {
         return true;
     }
     let icon = paths::icon();
-    let icon = if icon.exists() { icon.to_string_lossy().into_owned() } else { "preferences-desktop-theme".into() };
+    let icon = if icon.exists() {
+        icon.to_string_lossy().into_owned()
+    } else {
+        "preferences-desktop-theme".into()
+    };
     let text = format!(
         "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={}\nIcon={}\nCategories=Utility;GTK;\nKeywords=widgets;clock;weather;anime;desktop;віджети;\nStartupNotify=true\n",
         tr("Віджети", "Widgets"),
@@ -144,7 +153,9 @@ fn is_stale(line: &str, exists: impl Fn(&str) -> bool) -> bool {
     if words.windows(2).any(|w| w[0] == "-m" && w[1] == "deskwidgets") {
         return true;
     }
-    words.first().is_some_and(|program| std::path::Path::new(program).is_absolute() && !exists(program))
+    words
+        .first()
+        .is_some_and(|program| std::path::Path::new(program).is_absolute() && !exists(program))
 }
 
 fn broken(line: &str) -> bool {
@@ -194,14 +205,24 @@ fn gsettings(args: &[&str]) -> Option<String> {
 }
 
 pub fn is_gnome() -> bool {
-    !paths::isolated() && std::env::var("XDG_CURRENT_DESKTOP").map(|v| v.to_uppercase().contains("GNOME")).unwrap_or(false) && util::which("gsettings").is_some()
+    !paths::isolated()
+        && std::env::var("XDG_CURRENT_DESKTOP")
+            .map(|v| v.to_uppercase().contains("GNOME"))
+            .unwrap_or(false)
+        && util::which("gsettings").is_some()
 }
 
 /// The paths in a gsettings string array like `['/a/', '/b/']` (or `@as []`).
 fn parse_path_list(raw: &str) -> Option<Vec<String>> {
     let raw = raw.trim().trim_start_matches("@as").trim();
     let inner = raw.strip_prefix('[')?.strip_suffix(']')?;
-    Some(inner.split(',').map(|s| s.trim().trim_matches('\'').trim_matches('"').to_string()).filter(|s| !s.is_empty()).collect())
+    Some(
+        inner
+            .split(',')
+            .map(|s| s.trim().trim_matches('\'').trim_matches('"').to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+    )
 }
 
 fn format_path_list(list: &[String]) -> String {
@@ -231,10 +252,18 @@ pub fn hotkey_state() -> Option<HotkeyState> {
     let list = gsettings(&["get", MEDIA_KEYS, "custom-keybindings"]).and_then(|raw| parse_path_list(&raw));
     let registered = list.is_some_and(|l| l.iter().any(|p| p == KEYBINDING_PATH));
     let read = |key| {
-        let value = if registered { gsettings(&["get", &keybinding_schema(), key]) } else { None };
+        let value = if registered {
+            gsettings(&["get", &keybinding_schema(), key])
+        } else {
+            None
+        };
         value.map(|v| v.trim_matches('\'').to_string()).unwrap_or_default()
     };
-    Some(HotkeyState { registered, binding: read("binding"), command: read("command") })
+    Some(HotkeyState {
+        registered,
+        binding: read("binding"),
+        command: read("command"),
+    })
 }
 
 /// Whether the shortcut starts something that exists.
@@ -246,13 +275,19 @@ pub fn set_hotkey(enabled: bool) -> bool {
     if !is_gnome() || paths::isolated() {
         return false;
     }
-    let Some(raw) = gsettings(&["get", MEDIA_KEYS, "custom-keybindings"]) else { return false };
+    let Some(raw) = gsettings(&["get", MEDIA_KEYS, "custom-keybindings"]) else {
+        return false;
+    };
     let Some(mut current) = parse_path_list(&raw) else { return false };
     let schema = keybinding_schema();
     let known = current.iter().any(|p| p == KEYBINDING_PATH);
     if enabled {
         let command = gallery_command();
-        for (key, value) in [("name", tr("Віджети робочого столу", "Desktop widgets").to_string()), ("command", command), ("binding", HOTKEY.to_string())] {
+        for (key, value) in [
+            ("name", tr("Віджети робочого столу", "Desktop widgets").to_string()),
+            ("command", command),
+            ("binding", HOTKEY.to_string()),
+        ] {
             gsettings(&["set", &schema, key, &value]);
         }
         if !known {
@@ -291,14 +326,18 @@ pub fn notify(title: &str, body: &str) {
     if cfg!(windows) {
         log(format!("{title}: {body}")); // the service shows these through its tray icon (`deskwidgets notify`)
     } else if util::which("notify-send").is_some() {
-        util::run_command("notify-send", &["-u", "critical", "-i", "network-wireless", title, body], std::time::Duration::from_secs(10));
+        util::run_command(
+            "notify-send",
+            &["-u", "critical", "-i", "network-wireless", title, body],
+            std::time::Duration::from_secs(10),
+        );
     }
 }
 
 #[cfg(windows)]
 mod windows_impl {
     use super::*;
-    use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE, KEY_READ};
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE};
     use winreg::RegKey;
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -308,7 +347,10 @@ mod windows_impl {
     }
 
     pub fn run_key_command() -> Option<String> {
-        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, KEY_READ).and_then(|key| key.get_value("DeskWidgets")).ok()
+        RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey_with_flags(RUN_KEY, KEY_READ)
+            .and_then(|key| key.get_value("DeskWidgets"))
+            .ok()
     }
 
     pub fn run_key_present() -> bool {
@@ -316,7 +358,9 @@ mod windows_impl {
     }
 
     pub fn set_run_key(enabled: bool) -> bool {
-        let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, KEY_SET_VALUE) else { return false };
+        let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, KEY_SET_VALUE) else {
+            return false;
+        };
         if enabled {
             key.set_value("DeskWidgets", &exe_command()).is_ok()
         } else {
@@ -330,13 +374,24 @@ mod windows_impl {
     /// DeskWidgets.ico next to the settings (Windows shortcuts need .ico), made from the PNG.
     fn windows_icon() -> String {
         let ico = paths::config().join("DeskWidgets.ico");
-        let made = image::open(paths::icon_png()).and_then(|img| img.resize(256, 256, image::imageops::FilterType::Lanczos3).save_with_format(&ico, image::ImageFormat::Ico));
-        if made.is_ok() { ico.to_string_lossy().into_owned() } else { String::new() }
+        let made = image::open(paths::icon_png()).and_then(|img| {
+            img.resize(256, 256, image::imageops::FilterType::Lanczos3)
+                .save_with_format(&ico, image::ImageFormat::Ico)
+        });
+        if made.is_ok() {
+            ico.to_string_lossy().into_owned()
+        } else {
+            String::new()
+        }
     }
 
     /// A Start-menu shortcut to the gallery, made with the Windows scripting host (no extra packages).
     pub fn install_start_menu() -> bool {
-        let programs = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Microsoft").join("Windows").join("Start Menu").join("Programs");
+        let programs = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
+            .join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs");
         if !programs.is_dir() {
             return false;
         }
@@ -344,7 +399,11 @@ mod windows_impl {
         let script = "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($args[0]);$s.TargetPath=$args[1];$s.Arguments=$args[2];$s.IconLocation=$args[3];$s.Save()";
         let shortcut = programs.join("DeskWidgets.lnk").to_string_lossy().into_owned();
         let exe = paths::exe().to_string_lossy().into_owned();
-        let (code, _) = util::run_command("powershell", &["-NoProfile", "-Command", script, &shortcut, &exe, "gallery", &icon], std::time::Duration::from_secs(30));
+        let (code, _) = util::run_command(
+            "powershell",
+            &["-NoProfile", "-Command", script, &shortcut, &exe, "gallery", &icon],
+            std::time::Duration::from_secs(30),
+        );
         code == Some(0)
     }
 }

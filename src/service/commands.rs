@@ -32,7 +32,9 @@ impl Daemon {
             "configure" => self.cmd_configure(host, &need("id")?, args.get("patch").unwrap_or(&Value::Null)),
             "move" => {
                 let (col, row) = (args.get("col").and_then(Value::as_i64), args.get("row").and_then(Value::as_i64));
-                let (Some(col), Some(row)) = (col, row) else { return Err("missing argument: col, row".into()) };
+                let (Some(col), Some(row)) = (col, row) else {
+                    return Err("missing argument: col, row".into());
+                };
                 self.cmd_move(host, &need("id")?, col as i32, row as i32, text("monitor").as_deref())
             }
             "arrange" => {
@@ -72,7 +74,10 @@ impl Daemon {
             return Err(tr_owned(format!("Немає такого віджета: {type_id}"), format!("No such widget: {type_id}")));
         };
         if !t.supported() {
-            return Err(tr_owned(format!("«{}» не працює в цій системі", t.title()), format!("\"{}\" does not work on this system", t.title())));
+            return Err(tr_owned(
+                format!("«{}» не працює в цій системі", t.title()),
+                format!("\"{}\" does not work on this system", t.title()),
+            ));
         }
         let Some(inst) = self.layout.add(type_id, monitor) else {
             return Err(tr("На сітці немає місця", "The grid is full").to_string());
@@ -96,7 +101,9 @@ impl Daemon {
     }
 
     fn cmd_configure(&mut self, host: &mut dyn Host, id: &str, patch: &Value) -> Result<Value, String> {
-        let Some(inst) = self.layout.configure(id, patch) else { return Err(format!("no such widget: {id}")) };
+        let Some(inst) = self.layout.configure(id, patch) else {
+            return Err(format!("no such widget: {id}"));
+        };
         self.layout.save();
         if self.instances.contains_key(id) {
             self.instance_restart(host, &inst.id);
@@ -110,7 +117,9 @@ impl Daemon {
         if self.layout.get(id).is_none() {
             return Err(format!("no such widget: {id}"));
         }
-        let Some((c, r)) = self.layout.move_to(id, col, row, monitor) else { return Err(tr("Тут немає місця", "No room there").to_string()) };
+        let Some((c, r)) = self.layout.move_to(id, col, row, monitor) else {
+            return Err(tr("Тут немає місця", "No room there").to_string());
+        };
         self.relocate(host, id);
         self.layout.save();
         Ok(json!([c, r]))

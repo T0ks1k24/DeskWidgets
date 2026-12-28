@@ -117,5 +117,4 @@ impl Daemon {
         self.relocate(host, id);
         self.layout.save();
     }
-
 }

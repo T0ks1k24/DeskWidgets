@@ -30,26 +30,75 @@ pub struct FontOpts;
 impl UserData for FontOpts {}
 
 const CONSTANTS: &[(&str, i64)] = &[
-    ("FORMAT_ARGB32", 0), ("FORMAT_RGB24", 1), ("FORMAT_A8", 2), ("FORMAT_A1", 3),
-    ("FONT_SLANT_NORMAL", 0), ("FONT_SLANT_ITALIC", 1), ("FONT_SLANT_OBLIQUE", 2),
-    ("FONT_WEIGHT_NORMAL", 0), ("FONT_WEIGHT_BOLD", 1),
-    ("LINE_CAP_BUTT", 0), ("LINE_CAP_ROUND", 1), ("LINE_CAP_SQUARE", 2),
-    ("LINE_JOIN_MITER", 0), ("LINE_JOIN_ROUND", 1), ("LINE_JOIN_BEVEL", 2),
-    ("ANTIALIAS_DEFAULT", 0), ("ANTIALIAS_NONE", 1), ("ANTIALIAS_GRAY", 2), ("ANTIALIAS_SUBPIXEL", 3),
-    ("ANTIALIAS_FAST", 4), ("ANTIALIAS_GOOD", 5), ("ANTIALIAS_BEST", 6),
-    ("HINT_STYLE_DEFAULT", 0), ("HINT_STYLE_NONE", 1), ("HINT_STYLE_SLIGHT", 2), ("HINT_STYLE_MEDIUM", 3), ("HINT_STYLE_FULL", 4),
-    ("HINT_METRICS_DEFAULT", 0), ("HINT_METRICS_OFF", 1), ("HINT_METRICS_ON", 2),
-    ("FILTER_FAST", 0), ("FILTER_GOOD", 1), ("FILTER_BEST", 2), ("FILTER_NEAREST", 3), ("FILTER_BILINEAR", 4), ("FILTER_GAUSSIAN", 5),
-    ("EXTEND_NONE", 0), ("EXTEND_REPEAT", 1), ("EXTEND_REFLECT", 2), ("EXTEND_PAD", 3),
-    ("OPERATOR_CLEAR", 0), ("OPERATOR_SOURCE", 1), ("OPERATOR_OVER", 2), ("OPERATOR_IN", 3), ("OPERATOR_OUT", 4),
-    ("OPERATOR_ATOP", 5), ("OPERATOR_DEST", 6), ("OPERATOR_DEST_OVER", 7), ("OPERATOR_DEST_IN", 8),
-    ("OPERATOR_DEST_OUT", 9), ("OPERATOR_DEST_ATOP", 10), ("OPERATOR_XOR", 11), ("OPERATOR_ADD", 12),
-    ("OPERATOR_SATURATE", 13), ("OPERATOR_MULTIPLY", 14), ("OPERATOR_SCREEN", 15), ("OPERATOR_OVERLAY", 16),
-    ("OPERATOR_DARKEN", 17), ("OPERATOR_LIGHTEN", 18),
-    ("FILL_RULE_WINDING", 0), ("FILL_RULE_EVEN_ODD", 1),
-    ("SUBPIXEL_ORDER_DEFAULT", 0), ("SUBPIXEL_ORDER_RGB", 1), ("SUBPIXEL_ORDER_BGR", 2),
-    ("SUBPIXEL_ORDER_VRGB", 3), ("SUBPIXEL_ORDER_VBGR", 4),
-    ("CONTENT_COLOR", 0x1000), ("CONTENT_ALPHA", 0x2000), ("CONTENT_COLOR_ALPHA", 0x3000),
+    ("FORMAT_ARGB32", 0),
+    ("FORMAT_RGB24", 1),
+    ("FORMAT_A8", 2),
+    ("FORMAT_A1", 3),
+    ("FONT_SLANT_NORMAL", 0),
+    ("FONT_SLANT_ITALIC", 1),
+    ("FONT_SLANT_OBLIQUE", 2),
+    ("FONT_WEIGHT_NORMAL", 0),
+    ("FONT_WEIGHT_BOLD", 1),
+    ("LINE_CAP_BUTT", 0),
+    ("LINE_CAP_ROUND", 1),
+    ("LINE_CAP_SQUARE", 2),
+    ("LINE_JOIN_MITER", 0),
+    ("LINE_JOIN_ROUND", 1),
+    ("LINE_JOIN_BEVEL", 2),
+    ("ANTIALIAS_DEFAULT", 0),
+    ("ANTIALIAS_NONE", 1),
+    ("ANTIALIAS_GRAY", 2),
+    ("ANTIALIAS_SUBPIXEL", 3),
+    ("ANTIALIAS_FAST", 4),
+    ("ANTIALIAS_GOOD", 5),
+    ("ANTIALIAS_BEST", 6),
+    ("HINT_STYLE_DEFAULT", 0),
+    ("HINT_STYLE_NONE", 1),
+    ("HINT_STYLE_SLIGHT", 2),
+    ("HINT_STYLE_MEDIUM", 3),
+    ("HINT_STYLE_FULL", 4),
+    ("HINT_METRICS_DEFAULT", 0),
+    ("HINT_METRICS_OFF", 1),
+    ("HINT_METRICS_ON", 2),
+    ("FILTER_FAST", 0),
+    ("FILTER_GOOD", 1),
+    ("FILTER_BEST", 2),
+    ("FILTER_NEAREST", 3),
+    ("FILTER_BILINEAR", 4),
+    ("FILTER_GAUSSIAN", 5),
+    ("EXTEND_NONE", 0),
+    ("EXTEND_REPEAT", 1),
+    ("EXTEND_REFLECT", 2),
+    ("EXTEND_PAD", 3),
+    ("OPERATOR_CLEAR", 0),
+    ("OPERATOR_SOURCE", 1),
+    ("OPERATOR_OVER", 2),
+    ("OPERATOR_IN", 3),
+    ("OPERATOR_OUT", 4),
+    ("OPERATOR_ATOP", 5),
+    ("OPERATOR_DEST", 6),
+    ("OPERATOR_DEST_OVER", 7),
+    ("OPERATOR_DEST_IN", 8),
+    ("OPERATOR_DEST_OUT", 9),
+    ("OPERATOR_DEST_ATOP", 10),
+    ("OPERATOR_XOR", 11),
+    ("OPERATOR_ADD", 12),
+    ("OPERATOR_SATURATE", 13),
+    ("OPERATOR_MULTIPLY", 14),
+    ("OPERATOR_SCREEN", 15),
+    ("OPERATOR_OVERLAY", 16),
+    ("OPERATOR_DARKEN", 17),
+    ("OPERATOR_LIGHTEN", 18),
+    ("FILL_RULE_WINDING", 0),
+    ("FILL_RULE_EVEN_ODD", 1),
+    ("SUBPIXEL_ORDER_DEFAULT", 0),
+    ("SUBPIXEL_ORDER_RGB", 1),
+    ("SUBPIXEL_ORDER_BGR", 2),
+    ("SUBPIXEL_ORDER_VRGB", 3),
+    ("SUBPIXEL_ORDER_VBGR", 4),
+    ("CONTENT_COLOR", 0x1000),
+    ("CONTENT_ALPHA", 0x2000),
+    ("CONTENT_COLOR_ALPHA", 0x3000),
 ];
 
 macro_rules! cr_fn {
@@ -99,10 +148,13 @@ pub fn install(lua: &Lua, fonts: Arc<FontMap>) -> LuaResult<()> {
     cr_fn!(lua, g, "cairo_line_to", |cx, x: f64, y: f64| cx.line_to(x, y));
     cr_fn!(lua, g, "cairo_rel_move_to", |cx, x: f64, y: f64| cx.rel_move_to(x, y));
     cr_fn!(lua, g, "cairo_rel_line_to", |cx, x: f64, y: f64| cx.rel_line_to(x, y));
-    cr_fn!(lua, g, "cairo_curve_to", |cx, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64| cx.curve_to(a, b, c, d, e, f));
-    cr_fn!(lua, g, "cairo_rel_curve_to", |cx, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64| cx.rel_curve_to(a, b, c, d, e, f));
+    cr_fn!(lua, g, "cairo_curve_to", |cx, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64| cx
+        .curve_to(a, b, c, d, e, f));
+    cr_fn!(lua, g, "cairo_rel_curve_to", |cx, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64| cx
+        .rel_curve_to(a, b, c, d, e, f));
     cr_fn!(lua, g, "cairo_arc", |cx, x: f64, y: f64, r: f64, a: f64, b: f64| cx.arc(x, y, r, a, b));
-    cr_fn!(lua, g, "cairo_arc_negative", |cx, x: f64, y: f64, r: f64, a: f64, b: f64| cx.arc_negative(x, y, r, a, b));
+    cr_fn!(lua, g, "cairo_arc_negative", |cx, x: f64, y: f64, r: f64, a: f64, b: f64| cx
+        .arc_negative(x, y, r, a, b));
     cr_fn!(lua, g, "cairo_rectangle", |cx, x: f64, y: f64, w: f64, h: f64| cx.rectangle(x, y, w, h));
     cr_fn!(lua, g, "cairo_get_current_point", |cx| cx.current_point().unwrap_or((0.0, 0.0)));
 
@@ -118,10 +170,13 @@ pub fn install(lua: &Lua, fonts: Arc<FontMap>) -> LuaResult<()> {
     cr_fn!(lua, g, "cairo_reset_clip", |cx| cx.reset_clip());
 
     // sources and drawing settings
-    cr_fn!(lua, g, "cairo_set_source_rgb", |cx, r: f64, gr: f64, b: f64| cx.set_source_rgba(r, gr, b, 1.0));
-    cr_fn!(lua, g, "cairo_set_source_rgba", |cx, r: f64, gr: f64, b: f64, a: f64| cx.set_source_rgba(r, gr, b, a));
+    cr_fn!(lua, g, "cairo_set_source_rgb", |cx, r: f64, gr: f64, b: f64| cx
+        .set_source_rgba(r, gr, b, 1.0));
+    cr_fn!(lua, g, "cairo_set_source_rgba", |cx, r: f64, gr: f64, b: f64, a: f64| cx
+        .set_source_rgba(r, gr, b, a));
     cr_fn!(lua, g, "cairo_set_source", |cx, p: UserDataRef<Pat>| cx.set_source(p.0.clone()));
-    cr_fn!(lua, g, "cairo_set_source_surface", |cx, s: UserDataRef<Surf>, x: f64, y: f64| cx.set_source_surface(s.0.clone(), x, y));
+    cr_fn!(lua, g, "cairo_set_source_surface", |cx, s: UserDataRef<Surf>, x: f64, y: f64| cx
+        .set_source_surface(s.0.clone(), x, y));
     cr_fn!(lua, g, "cairo_get_source", |cx| Pat(cx.get_source()));
     cr_fn!(lua, g, "cairo_set_line_width", |cx, w: f64| cx.set_line_width(w));
     cr_fn!(lua, g, "cairo_set_line_cap", |cx, v: i32| cx.set_line_cap(v));
@@ -149,7 +204,8 @@ pub fn install(lua: &Lua, fonts: Arc<FontMap>) -> LuaResult<()> {
     )?;
 
     // text
-    cr_fn!(lua, g, "cairo_select_font_face", |cx, family: mlua::String, slant: i32, weight: i32| cx.select_font_face(&text(&family), slant, weight));
+    cr_fn!(lua, g, "cairo_select_font_face", |cx, family: mlua::String, slant: i32, weight: i32| cx
+        .select_font_face(&text(&family), slant, weight));
     cr_fn!(lua, g, "cairo_set_font_size", |cx, size: f64| cx.set_font_size(size));
     cr_fn!(lua, g, "cairo_show_text", |cx, s: mlua::String| cx.show_text(&text(&s)));
     cr_fn!(lua, g, "cairo_text_path", |cx, s: mlua::String| cx.text_path(&text(&s)));
@@ -196,38 +252,94 @@ pub fn install(lua: &Lua, fonts: Arc<FontMap>) -> LuaResult<()> {
     g.set(
         "cairo_image_surface_create",
         lua.create_function(|_, (_format, w, h): (i32, f64, f64)| {
-            new_surface(w.max(1.0) as u32, h.max(1.0) as u32).map(Surf).ok_or_else(|| mlua::Error::runtime("surface is too large"))
+            new_surface(w.max(1.0) as u32, h.max(1.0) as u32)
+                .map(Surf)
+                .ok_or_else(|| mlua::Error::runtime("surface is too large"))
         })?,
     )?;
     g.set(
         "cairo_image_surface_create_from_png",
-        lua.create_function(|_, path: mlua::String| {
-            Ok(images::load_surface(std::path::Path::new(&text(&path)), u32::MAX).map(Surf))
-        })?,
+        lua.create_function(|_, path: mlua::String| Ok(images::load_surface(std::path::Path::new(&text(&path)), u32::MAX).map(Surf)))?,
     )?;
-    any_fn!(lua, g, "cairo_image_surface_get_width", |s: Option<UserDataRef<Surf>>| s.map(|s| s.0.borrow().width()).unwrap_or(0));
-    any_fn!(lua, g, "cairo_image_surface_get_height", |s: Option<UserDataRef<Surf>>| s.map(|s| s.0.borrow().height()).unwrap_or(0));
-    any_fn!(lua, g, "cairo_surface_write_to_png", |s: UserDataRef<Surf>, path: mlua::String| s.0.borrow().save_png(text(&path)).is_ok());
+    any_fn!(lua, g, "cairo_image_surface_get_width", |s: Option<UserDataRef<Surf>>| s
+        .map(|s| s.0.borrow().width())
+        .unwrap_or(0));
+    any_fn!(lua, g, "cairo_image_surface_get_height", |s: Option<UserDataRef<Surf>>| s
+        .map(|s| s.0.borrow().height())
+        .unwrap_or(0));
+    any_fn!(lua, g, "cairo_surface_write_to_png", |s: UserDataRef<Surf>, path: mlua::String| s
+        .0
+        .borrow()
+        .save_png(text(&path))
+        .is_ok());
     for name in ["cairo_surface_flush", "cairo_surface_finish", "cairo_surface_mark_dirty"] {
         g.set(name, lua.create_function(|_, _: Variadic<Value>| Ok(()))?)?;
     }
-    for name in ["cairo_destroy", "cairo_surface_destroy", "cairo_pattern_destroy", "cairo_font_options_destroy"] {
+    for name in [
+        "cairo_destroy",
+        "cairo_surface_destroy",
+        "cairo_pattern_destroy",
+        "cairo_font_options_destroy",
+    ] {
         g.set(name, lua.create_function(|_, _: Variadic<Value>| Ok(()))?)?;
     }
 
     // patterns
-    any_fn!(lua, g, "cairo_pattern_create_linear", |x0: f64, y0: f64, x1: f64, y1: f64| Pat(Pattern::new(PatternKind::Linear { p0: (x0, y0), p1: (x1, y1), stops: vec![] })));
-    any_fn!(lua, g, "cairo_pattern_create_radial", |x0: f64, y0: f64, r0: f64, x1: f64, y1: f64, r1: f64| Pat(Pattern::new(PatternKind::Radial { c0: (x0, y0), r0, c1: (x1, y1), r1, stops: vec![] })));
-    any_fn!(lua, g, "cairo_pattern_create_rgb", |r: f64, gr: f64, b: f64| Pat(Pattern::solid(r, gr, b, 1.0)));
+    any_fn!(lua, g, "cairo_pattern_create_linear", |x0: f64, y0: f64, x1: f64, y1: f64| Pat(
+        Pattern::new(PatternKind::Linear {
+            p0: (x0, y0),
+            p1: (x1, y1),
+            stops: vec![]
+        })
+    ));
+    any_fn!(
+        lua,
+        g,
+        "cairo_pattern_create_radial",
+        |x0: f64, y0: f64, r0: f64, x1: f64, y1: f64, r1: f64| Pat(Pattern::new(PatternKind::Radial {
+            c0: (x0, y0),
+            r0,
+            c1: (x1, y1),
+            r1,
+            stops: vec![]
+        }))
+    );
+    any_fn!(lua, g, "cairo_pattern_create_rgb", |r: f64, gr: f64, b: f64| Pat(Pattern::solid(
+        r, gr, b, 1.0
+    )));
     g.set(
         "cairo_pattern_create_rgba",
         lua.create_function(|_, (r, gr, b, a): (f64, f64, f64, Option<f64>)| Ok(Pat(Pattern::solid(r, gr, b, a.unwrap_or(1.0)))))?,
     )?;
-    any_fn!(lua, g, "cairo_pattern_create_for_surface", |s: UserDataRef<Surf>| Pat(Pattern::new(PatternKind::Image { surface: s.0.clone(), ox: 0.0, oy: 0.0 })));
-    any_fn!(lua, g, "cairo_pattern_add_color_stop_rgb", |p: UserDataRef<Pat>, o: f64, r: f64, gr: f64, b: f64| p.0.borrow_mut().add_stop(o, [r as f32, gr as f32, b as f32, 1.0]));
-    any_fn!(lua, g, "cairo_pattern_add_color_stop_rgba", |p: UserDataRef<Pat>, o: f64, r: f64, gr: f64, b: f64, a: f64| p.0.borrow_mut().add_stop(o, [r as f32, gr as f32, b as f32, a as f32]));
-    any_fn!(lua, g, "cairo_pattern_set_filter", |p: UserDataRef<Pat>, v: i32| p.0.borrow_mut().filter = filter_quality(v));
-    any_fn!(lua, g, "cairo_pattern_set_extend", |p: UserDataRef<Pat>, v: i32| p.0.borrow_mut().extend = spread_mode(v));
+    any_fn!(lua, g, "cairo_pattern_create_for_surface", |s: UserDataRef<Surf>| Pat(Pattern::new(
+        PatternKind::Image {
+            surface: s.0.clone(),
+            ox: 0.0,
+            oy: 0.0
+        }
+    )));
+    any_fn!(
+        lua,
+        g,
+        "cairo_pattern_add_color_stop_rgb",
+        |p: UserDataRef<Pat>, o: f64, r: f64, gr: f64, b: f64| p.0.borrow_mut().add_stop(o, [r as f32, gr as f32, b as f32, 1.0])
+    );
+    any_fn!(
+        lua,
+        g,
+        "cairo_pattern_add_color_stop_rgba",
+        |p: UserDataRef<Pat>, o: f64, r: f64, gr: f64, b: f64, a: f64| p.0.borrow_mut().add_stop(o, [r as f32, gr as f32, b as f32, a as f32])
+    );
+    any_fn!(lua, g, "cairo_pattern_set_filter", |p: UserDataRef<Pat>, v: i32| p
+        .0
+        .borrow_mut()
+        .filter =
+        filter_quality(v));
+    any_fn!(lua, g, "cairo_pattern_set_extend", |p: UserDataRef<Pat>, v: i32| p
+        .0
+        .borrow_mut()
+        .extend =
+        spread_mode(v));
 
     // font options are accepted and ignored: the rasteriser always uses grayscale anti-aliasing
     g.set("cairo_font_options_create", lua.create_function(|_, ()| Ok(FontOpts))?)?;

@@ -36,5 +36,13 @@ impl Screens {
 
 fn grid_for(monitor: &Monitor, s: &Settings) -> Grid {
     let px = |v: i32| round_half_even(f64::from(v) * monitor.scale);
-    Grid::new(monitor.width, monitor.height, s.scale * monitor.scale, px(s.gap), px(s.margin_side), px(s.margin_top), px(s.margin_bottom))
+    Grid::new(
+        monitor.width,
+        monitor.height,
+        s.scale * monitor.scale,
+        px(s.gap),
+        px(s.margin_side),
+        px(s.margin_top),
+        px(s.margin_bottom),
+    )
 }

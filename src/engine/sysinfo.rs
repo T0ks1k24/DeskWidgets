@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
 
-use crate::core::util::log;
 #[cfg(windows)]
 use crate::core::util;
+use crate::core::util::log;
 
 // seconds between refreshes of each part
 fn every(part: &str) -> f64 {
@@ -106,7 +106,13 @@ impl SysInfo {
         // the background thread keeps it fresh; without one (previews, tests) refresh on demand
         let missing = !shared.data.lock().unwrap().contains_key(name);
         let stale = !shared.threaded
-            && shared.stamp.lock().unwrap().get(name).map(|t| now.duration_since(*t).as_secs_f64() >= every(name)).unwrap_or(true);
+            && shared
+                .stamp
+                .lock()
+                .unwrap()
+                .get(name)
+                .map(|t| now.duration_since(*t).as_secs_f64() >= every(name))
+                .unwrap_or(true);
         if missing || stale {
             self.refresh(name);
         }
@@ -218,7 +224,11 @@ impl SysInfo {
             }
         }
         let cores: Vec<f64> = src.sys.cpus().iter().map(|c| c.cpu_usage() as f64).collect();
-        let total = if cores.is_empty() { 0.0 } else { cores.iter().sum::<f64>() / cores.len() as f64 };
+        let total = if cores.is_empty() {
+            0.0
+        } else {
+            cores.iter().sum::<f64>() / cores.len() as f64
+        };
         let load = System::load_average();
         let freq = src.sys.cpus().first().map(|c| c.frequency()).unwrap_or(0);
         let processes = process_count(&mut src.sys);
@@ -245,7 +255,12 @@ impl SysInfo {
             })
             .collect();
         rows.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then(b.2.cmp(&a.2)));
-        Value::Array(rows.into_iter().take(12).map(|(name, cpu, mem)| json!({"name": name, "cpu": cpu, "mem": mem})).collect())
+        Value::Array(
+            rows.into_iter()
+                .take(12)
+                .map(|(name, cpu, mem)| json!({"name": name, "cpu": cpu, "mem": mem}))
+                .collect(),
+        )
     }
 
     fn read_memory(&self) -> Value {
@@ -327,7 +342,11 @@ fn process_count(sys: &mut System) -> usize {
     {
         let _ = sys;
         std::fs::read_dir("/proc")
-            .map(|d| d.filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).count())
+            .map(|d| {
+                d.filter_map(|e| e.ok())
+                    .filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()))
+                    .count()
+            })
             .unwrap_or(0)
     }
     #[cfg(not(target_os = "linux"))]
@@ -343,7 +362,9 @@ fn cached_memory() -> u64 {
     let mut total = 0;
     for line in text.lines() {
         let mut parts = line.split_whitespace();
-        let (Some(key), Some(value)) = (parts.next(), parts.next()) else { continue };
+        let (Some(key), Some(value)) = (parts.next(), parts.next()) else {
+            continue;
+        };
         if matches!(key, "Cached:" | "Buffers:" | "SReclaimable:") {
             total += value.parse::<u64>().unwrap_or(0) * 1024;
         }
@@ -403,10 +424,17 @@ fn read_disks() -> Value {
         } else if cfg!(windows) {
             mount_text.trim_end_matches(['\\', '/']).to_string()
         } else {
-            mount.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| mount_text.clone())
+            mount
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| mount_text.clone())
         };
         let is_root = mount == root;
-        out.push((is_root, json!({"name": name, "mount": mount_text, "device": device, "fstype": fstype, "total": total, "used": used})));
+        out.push((
+            is_root,
+            json!({"name": name, "mount": mount_text, "device": device, "fstype": fstype, "total": total, "used": used}),
+        ));
     }
     out.sort_by_key(|(is_root, _)| !*is_root);
     Value::Array(out.into_iter().map(|(_, v)| v).collect())
@@ -482,25 +510,43 @@ fn read_battery() -> Value {
 
 fn read_temps() -> Value {
     let mut out = serde_json::Map::new();
-    let Ok(entries) = std::fs::read_dir("/sys/class/hwmon") else { return Value::Object(out) };
+    let Ok(entries) = std::fs::read_dir("/sys/class/hwmon") else {
+        return Value::Object(out);
+    };
     let mut first: HashMap<String, f64> = HashMap::new();
     let mut dirs: Vec<PathBuf> = entries.filter_map(|e| e.ok()).map(|e| e.path()).collect();
     dirs.sort();
     for dir in dirs {
-        let Some(name) = std::fs::read_to_string(dir.join("name")).ok().map(|s| s.trim().to_string()) else { continue };
+        let Some(name) = std::fs::read_to_string(dir.join("name")).ok().map(|s| s.trim().to_string()) else {
+            continue;
+        };
         if first.contains_key(&name) {
             continue;
         }
         let mut inputs: Vec<PathBuf> = std::fs::read_dir(&dir)
             .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
             .unwrap_or_default();
-        inputs.retain(|p| p.file_name().map(|n| { let n = n.to_string_lossy(); n.starts_with("temp") && n.ends_with("_input") }).unwrap_or(false));
+        inputs.retain(|p| {
+            p.file_name()
+                .map(|n| {
+                    let n = n.to_string_lossy();
+                    n.starts_with("temp") && n.ends_with("_input")
+                })
+                .unwrap_or(false)
+        });
         inputs.sort();
-        if let Some(value) = inputs.first().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| s.trim().parse::<f64>().ok()) {
+        if let Some(value) = inputs
+            .first()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|s| s.trim().parse::<f64>().ok())
+        {
             first.insert(name, value / 1000.0);
         }
     }
-    for (key, names) in [("cpu", &["k10temp", "coretemp", "cpu_thermal", "zenpower", "acpitz"][..]), ("gpu", &["amdgpu", "nouveau", "nvidia"][..])] {
+    for (key, names) in [
+        ("cpu", &["k10temp", "coretemp", "cpu_thermal", "zenpower", "acpitz"][..]),
+        ("gpu", &["amdgpu", "nouveau", "nvidia"][..]),
+    ] {
         if let Some(value) = names.iter().find_map(|n| first.get(*n)) {
             out.insert(key.into(), json!(value.round() as i64));
         }
@@ -599,7 +645,13 @@ fn linux_ssid(iface: &str) -> String {
         pad: [u8; 8],
     }
     let mut buffer = [0u8; IW_ESSID_MAX_SIZE + 1];
-    let mut request = IwReq { name: [0; 16], pointer: buffer.as_mut_ptr().cast(), length: IW_ESSID_MAX_SIZE as u16, flags: 0, pad: [0; 8] };
+    let mut request = IwReq {
+        name: [0; 16],
+        pointer: buffer.as_mut_ptr().cast(),
+        length: IW_ESSID_MAX_SIZE as u16,
+        flags: 0,
+        pad: [0; 8],
+    };
     for (slot, byte) in request.name.iter_mut().zip(iface.bytes().take(15)) {
         *slot = byte;
     }

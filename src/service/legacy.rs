@@ -9,15 +9,21 @@ pub fn stop_old_versions() {
     let uid = unsafe { libc::getuid() };
     let Ok(entries) = std::fs::read_dir("/proc") else { return };
     for entry in entries.filter_map(|e| e.ok()) {
-        let Some(pid) = entry.file_name().to_string_lossy().parse::<u32>().ok() else { continue };
+        let Some(pid) = entry.file_name().to_string_lossy().parse::<u32>().ok() else {
+            continue;
+        };
         if pid == me {
             continue;
         }
-        let owned = std::fs::metadata(entry.path()).map(|m| std::os::unix::fs::MetadataExt::uid(&m) == uid).unwrap_or(false);
+        let owned = std::fs::metadata(entry.path())
+            .map(|m| std::os::unix::fs::MetadataExt::uid(&m) == uid)
+            .unwrap_or(false);
         if !owned {
             continue;
         }
-        let Ok(raw) = std::fs::read(entry.path().join("cmdline")) else { continue };
+        let Ok(raw) = std::fs::read(entry.path().join("cmdline")) else {
+            continue;
+        };
         let argv: Vec<String> = raw.split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
         if is_old_widget(&argv) {
             unsafe { libc::kill(pid as i32, libc::SIGTERM) };

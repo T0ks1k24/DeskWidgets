@@ -59,7 +59,11 @@ pub fn pretty_name(hid_name: &str) -> String {
             break;
         }
     }
-    if name.is_empty() { hid_name.to_string() } else { name }
+    if name.is_empty() {
+        hid_name.to_string()
+    } else {
+        name
+    }
 }
 
 pub fn packet(cmd: u8) -> [u8; LENGTH] {
@@ -77,13 +81,23 @@ pub fn interpret(status: &[u8], power: Option<&[u8]>) -> Option<Reading> {
         return None;
     }
     if status[6] != 1 {
-        return Some(Reading { online: false, pct: None, charging: false, mv: 0 });
+        return Some(Reading {
+            online: false,
+            pct: None,
+            charging: false,
+            mv: 0,
+        });
     }
     let power = power?;
     if power.len() < 10 || power[6] > 100 || power[7] > 1 {
         return None;
     }
-    Some(Reading { online: true, pct: Some(power[6]), charging: power[7] == 1, mv: ((power[8] as u32) << 8) | power[9] as u32 })
+    Some(Reading {
+        online: true,
+        pct: Some(power[6]),
+        charging: power[7] == 1,
+        mv: ((power[8] as u32) << 8) | power[9] as u32,
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -100,7 +114,12 @@ mod linux {
 
     fn uevent(dev: &Path) -> std::collections::HashMap<String, String> {
         fs::read_to_string(dev.join("uevent"))
-            .map(|text| text.lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.to_string(), v.to_string())).collect())
+            .map(|text| {
+                text.lines()
+                    .filter_map(|l| l.split_once('='))
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -108,11 +127,16 @@ mod linux {
     pub fn find() -> Vec<Mouse> {
         let mut found = Vec::new();
         let Ok(entries) = fs::read_dir(SYSFS) else { return found };
-        let mut nodes: Vec<String> = entries.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        let mut nodes: Vec<String> = entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
         nodes.sort();
         let id = regex::Regex::new(r"^[0-9A-Fa-f]{4}:([0-9A-Fa-f]{4}):([0-9A-Fa-f]{4})\.").unwrap();
         for node in nodes {
-            let Ok(dev) = fs::canonicalize(Path::new(SYSFS).join(&node).join("device")) else { continue };
+            let Ok(dev) = fs::canonicalize(Path::new(SYSFS).join(&node).join("device")) else {
+                continue;
+            };
             let base = dev.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let Some(m) = id.captures(&base) else { continue };
             let vendor = u16::from_str_radix(&m[1], 16).unwrap_or(0);
@@ -132,7 +156,12 @@ mod linux {
                 let c = std::ffi::CString::new(path.clone()).unwrap();
                 unsafe { libc::access(c.as_ptr(), libc::R_OK | libc::W_OK) == 0 }
             };
-            found.push(Mouse { node: path, name: pretty_name(&name), id: format!("{}:{}", &m[1], &m[2]).to_lowercase(), access });
+            found.push(Mouse {
+                node: path,
+                name: pretty_name(&name),
+                id: format!("{}:{}", &m[1], &m[2]).to_lowercase(),
+                access,
+            });
         }
         found
     }
@@ -142,7 +171,11 @@ mod linux {
         let deadline = Instant::now() + timeout;
         loop {
             let left = deadline.checked_duration_since(Instant::now())?;
-            let mut fd = libc::pollfd { fd: file.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            let mut fd = libc::pollfd {
+                fd: file.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
             let ready = unsafe { libc::poll(&mut fd, 1, left.as_millis().min(i32::MAX as u128) as i32) };
             if ready <= 0 {
                 return None;
@@ -158,7 +191,12 @@ mod linux {
 
     /// The reading, or None when unreadable.
     pub fn read(mouse: &Mouse) -> Option<Reading> {
-        let mut file = fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(&mouse.node).ok()?;
+        let mut file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&mouse.node)
+            .ok()?;
         let status = request(&mut file, CMD_STATUS, Duration::from_secs(1))?;
         if status[6] != 1 {
             return interpret(&status, None);
@@ -185,20 +223,33 @@ pub fn read(_mouse: &Mouse) -> Option<Reading> {
 pub fn main() -> i32 {
     let devices = find();
     if devices.is_empty() {
-        println!("{}", tr("Підтримуваних приймачів бездротових мишей не знайдено", "No supported wireless mouse receivers found"));
+        println!(
+            "{}",
+            tr(
+                "Підтримуваних приймачів бездротових мишей не знайдено",
+                "No supported wireless mouse receivers found"
+            )
+        );
         return 1;
     }
     for d in &devices {
         let head = format!("{} ({}, {})", d.name, d.id, d.node);
         if !d.access {
-            println!("{head}: {}", tr("немає доступу — потрібне правило udev", "no access — the udev rule is needed"));
+            println!(
+                "{head}: {}",
+                tr("немає доступу — потрібне правило udev", "no access — the udev rule is needed")
+            );
             continue;
         }
         match read(d) {
             None => println!("{head}: {}", tr("не відповідає", "no answer")),
             Some(r) if !r.online => println!("{head}: {}", tr("спить або не зв’язана з приймачем", "asleep or not linked")),
             Some(r) => {
-                let charging = if r.charging { tr(", заряджається", ", charging") } else { "" };
+                let charging = if r.charging {
+                    tr(", заряджається", ", charging")
+                } else {
+                    ""
+                };
                 println!("{head}: {}%{charging}, {} mV", r.pct.unwrap_or(0), r.mv);
             }
         }
@@ -222,7 +273,15 @@ mod tests {
         power[7] = 1;
         power[8] = 0x0f;
         power[9] = 0xa0;
-        assert_eq!(interpret(&status, Some(&power)), Some(Reading { online: true, pct: Some(87), charging: true, mv: 4000 }));
+        assert_eq!(
+            interpret(&status, Some(&power)),
+            Some(Reading {
+                online: true,
+                pct: Some(87),
+                charging: true,
+                mv: 4000
+            })
+        );
         status[6] = 0;
         assert_eq!(interpret(&status, None).map(|r| r.online), Some(false));
         status[6] = 2;

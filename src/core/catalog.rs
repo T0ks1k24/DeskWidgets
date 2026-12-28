@@ -9,15 +9,24 @@ use std::sync::Arc;
 use regex::Regex;
 use serde_json::{Map, Value};
 
-use super::i18n::{loc, lang, tr};
+use super::i18n::{lang, loc, tr};
 use super::layout::Instance;
 use super::{paths, util::log};
 
 pub const OS: &str = if cfg!(windows) { "windows" } else { "linux" };
 pub const SIZE_KEYS: [&str; 3] = ["small", "medium", "large"];
 pub const CATEGORIES: [&str; 6] = ["time", "info", "system", "anime", "personal", "other"];
-pub const STYLE_KEYS: [&str; 9] =
-    ["glass", "graphite", "light", "color", "sakura", "manga", "neon", "clear_dark", "clear_light"];
+pub const STYLE_KEYS: [&str; 9] = [
+    "glass",
+    "graphite",
+    "light",
+    "color",
+    "sakura",
+    "manga",
+    "neon",
+    "clear_dark",
+    "clear_light",
+];
 pub const OPTION_TYPES: [&str; 8] = ["bool", "text", "longtext", "date", "choice", "multi", "file", "number"];
 
 pub const ACCENTS: [(&str, Option<&str>); 13] = [
@@ -127,7 +136,11 @@ pub struct OptionDef {
 impl OptionDef {
     pub fn title(&self) -> String {
         let t = loc(&self.label, None);
-        if t.is_empty() { self.key.clone() } else { t }
+        if t.is_empty() {
+            self.key.clone()
+        } else {
+            t
+        }
     }
 
     pub fn hint_text(&self) -> String {
@@ -147,7 +160,11 @@ impl OptionDef {
             .find(|(v, _)| v == value)
             .map(|(v, label)| {
                 let l = loc(label, None);
-                if l.is_empty() { v.clone() } else { l }
+                if l.is_empty() {
+                    v.clone()
+                } else {
+                    l
+                }
             })
             .unwrap_or_else(|| value.to_string())
     }
@@ -193,8 +210,12 @@ impl OptionDef {
                             Value::Array(items) => items.iter().map(value_text).collect(),
                             _ => Vec::new(),
                         };
-                        let picked: Vec<&str> =
-                            self.choices.iter().map(|(v, _)| v.as_str()).filter(|v| chosen.iter().any(|c| c == v)).collect();
+                        let picked: Vec<&str> = self
+                            .choices
+                            .iter()
+                            .map(|(v, _)| v.as_str())
+                            .filter(|v| chosen.iter().any(|c| c == v))
+                            .collect();
                         Ok(Value::String(picked.join(",")))
                     }
                     _ => {
@@ -255,12 +276,20 @@ impl WidgetType {
 
     pub fn title(&self) -> String {
         let t = loc(&self.name, None);
-        if t.is_empty() { self.id.clone() } else { t }
+        if t.is_empty() {
+            self.id.clone()
+        } else {
+            t
+        }
     }
 
     pub fn title_in(&self, language: &str) -> String {
         let t = loc(&self.name, Some(language));
-        if t.is_empty() { self.id.clone() } else { t }
+        if t.is_empty() {
+            self.id.clone()
+        } else {
+            t
+        }
     }
 
     pub fn desc(&self) -> String {
@@ -306,10 +335,18 @@ fn load_one(folder: &std::path::Path, user: bool) -> Result<Option<WidgetType>, 
     let text = std::fs::read_to_string(&manifest).map_err(|e| e.to_string())?;
     let m: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let folder_name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let id = m.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or(folder_name);
+    let id = m
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or(folder_name);
     let str_of = |key: &str, default: &str| m.get(key).and_then(Value::as_str).unwrap_or(default).to_string();
     let list_of = |key: &str| -> Vec<String> {
-        m.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
+        m.get(key)
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+            .unwrap_or_default()
     };
     let mut sizes: Vec<String> = list_of("sizes").into_iter().filter(|s| is_size(s)).collect();
     if sizes.is_empty() {
@@ -361,7 +398,11 @@ fn load_one(folder: &std::path::Path, user: bool) -> Result<Option<WidgetType>, 
         dir: folder.to_path_buf(),
         name: m.get("name").cloned().unwrap_or(Value::String(String::new())),
         description: m.get("description").cloned().unwrap_or(Value::String(String::new())),
-        category: if CATEGORIES.contains(&category.as_str()) { category } else { "other".into() },
+        category: if CATEGORIES.contains(&category.as_str()) {
+            category
+        } else {
+            "other".into()
+        },
         sizes,
         interval: m.get("interval").and_then(Value::as_f64).unwrap_or(5.0),
         fast_if: str_of("fast_if", ""),

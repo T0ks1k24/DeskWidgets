@@ -134,14 +134,18 @@ impl Daemon {
     pub(super) fn frame(&mut self, host: &mut dyn Host, id: &str) {
         let Some(instance) = self.instances.get_mut(id) else { return };
         instance.timer = None;
-        let (Some(runtime), Some(win)) = (instance.runtime.as_mut(), instance.window) else { return };
+        let (Some(runtime), Some(win)) = (instance.runtime.as_mut(), instance.window) else {
+            return;
+        };
         let began = Instant::now();
         let surface = runtime.render();
         host.present(win, &surface.borrow());
         let took = began.elapsed().as_secs_f64();
         if took > SLOW_FRAME && !instance.slow_reported {
             instance.slow_reported = true;
-            log(format!("{id}: a frame took {took:.2}s; slow work belongs in a background download or helper (see docs/creating-widgets.md)"));
+            log(format!(
+                "{id}: a frame took {took:.2}s; slow work belongs in a background download or helper (see docs/creating-widgets.md)"
+            ));
         }
         self.flush_notifications(host);
         let interval = self.interval(id);
@@ -165,7 +169,9 @@ impl Daemon {
     /// The layout moved this widget (a drop, `move`, `arrange`): put the window where it says. Another monitor
     /// can have another DPI, hence another size, so the widget starts over there.
     pub fn relocate(&mut self, host: &mut dyn Host, id: &str) {
-        let (Some(inst), Some(instance)) = (self.layout.get(id), self.instances.get(id)) else { return };
+        let (Some(inst), Some(instance)) = (self.layout.get(id), self.instances.get(id)) else {
+            return;
+        };
         if self.screens.get(&inst.monitor).id != instance.monitor {
             self.instance_restart(host, id);
             return;
@@ -182,7 +188,9 @@ impl Daemon {
     /// Some window managers shift a new window (panels, constraints); remember by how much so snapping
     /// compares like with like.
     pub(super) fn measure_offset(&mut self, host: &mut dyn Host, id: &str) {
-        let Some(win) = self.instances.get(id).and_then(|i| i.window) else { return };
+        let Some(win) = self.instances.get(id).and_then(|i| i.window) else {
+            return;
+        };
         if let Some(pos) = host.position(win) {
             if let Some(i) = self.instances.get_mut(id) {
                 let (dx, dy) = (pos.0 - i.requested.0, pos.1 - i.requested.1);

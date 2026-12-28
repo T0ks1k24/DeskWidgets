@@ -180,7 +180,11 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     }
     if ui.is_rect_visible(rect) {
         let t = ui.ctx().animate_bool_responsive(response.id, *on);
-        let off = if ui.visuals().dark_mode { Color32::from_gray(78) } else { Color32::from_gray(190) };
+        let off = if ui.visuals().dark_mode {
+            Color32::from_gray(78)
+        } else {
+            Color32::from_gray(190)
+        };
         let radius = rect.height() / 2.0;
         ui.painter().rect_filled(rect, radius, off.lerp_to_gamma(ACCENT, t));
         let x = egui::lerp((rect.left() + radius)..=(rect.right() - radius), t);
@@ -190,11 +194,19 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
 }
 
 pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    ui.add(egui::Button::new(RichText::new(text).color(Color32::WHITE).strong()).fill(ACCENT).corner_radius(9.0))
+    ui.add(
+        egui::Button::new(RichText::new(text).color(Color32::WHITE).strong())
+            .fill(ACCENT)
+            .corner_radius(9.0),
+    )
 }
 
 pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    ui.add(egui::Button::new(RichText::new(text).color(DANGER)).fill(DANGER.gamma_multiply(0.12)).stroke(Stroke::new(1.0_f32, DANGER.gamma_multiply(0.5))))
+    ui.add(
+        egui::Button::new(RichText::new(text).color(DANGER))
+            .fill(DANGER.gamma_multiply(0.12))
+            .stroke(Stroke::new(1.0_f32, DANGER.gamma_multiply(0.5))),
+    )
 }
 
 /// A tab as a pill: filled with the accent colour when it is the current page.
@@ -228,7 +240,11 @@ pub fn swatch(ui: &mut egui::Ui, key: &str, color: Option<&str>, selected: bool)
             // "as designed": a few colours in one
             for (i, c) in [0xFF453A_u32, 0xFFD60A, 0x30D158, 0x0A84FF, 0xBF5AF2].into_iter().enumerate() {
                 let angle = i as f32 / 5.0 * std::f32::consts::TAU;
-                painter.circle_filled(center + Vec2::angled(angle) * 4.0, 4.0, Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8));
+                painter.circle_filled(
+                    center + Vec2::angled(angle) * 4.0,
+                    4.0,
+                    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8),
+                );
             }
         }
     }
@@ -263,33 +279,54 @@ pub fn accent_picker(ui: &mut egui::Ui, current: &str) -> Option<&'static str> {
 }
 
 /// A drop-down that fills the control column.
-pub fn dropdown<'a>(ui: &mut egui::Ui, id: impl std::hash::Hash, shown: &str, options: impl IntoIterator<Item = (&'a str, &'a str)>, current: &str) -> Option<String> {
+pub fn dropdown<'a>(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash,
+    shown: &str,
+    options: impl IntoIterator<Item = (&'a str, &'a str)>,
+    current: &str,
+) -> Option<String> {
     let mut chosen = None;
-    egui::ComboBox::from_id_salt(id).width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
-        for (key, name) in options {
-            if ui.selectable_label(key == current, name).clicked() {
-                chosen = Some(key.to_string());
+    egui::ComboBox::from_id_salt(id)
+        .width(ui.available_width())
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            for (key, name) in options {
+                if ui.selectable_label(key == current, name).clicked() {
+                    chosen = Some(key.to_string());
+                }
             }
-        }
-    });
+        });
     chosen
 }
 
 /// A text box that fills the control column.
 pub fn text_box(ui: &mut egui::Ui, text: &mut String, hint: &str, invalid: bool) -> egui::Response {
-    let edit = egui::TextEdit::singleline(text).desired_width(f32::INFINITY).hint_text(hint).margin(egui::Margin::symmetric(8, 6));
+    let edit = egui::TextEdit::singleline(text)
+        .desired_width(f32::INFINITY)
+        .hint_text(hint)
+        .margin(egui::Margin::symmetric(8, 6));
     let edit = if invalid { edit.text_color(DANGER) } else { edit };
     ui.add(edit)
 }
 
 /// A slider with a value box; together they fill the control column exactly.
-pub fn full_slider<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N, range: std::ops::RangeInclusive<N>, suffix: &str, step: f64) -> egui::Response {
+pub fn full_slider<N: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    value: &mut N,
+    range: std::ops::RangeInclusive<N>,
+    suffix: &str,
+    step: f64,
+) -> egui::Response {
     const BOX_WIDTH: f32 = 78.0;
     let gap = 12.0;
     ui.spacing_mut().item_spacing.x = gap;
     ui.spacing_mut().slider_width = (ui.available_width() - BOX_WIDTH - gap).max(60.0);
     let mut response = ui.add(egui::Slider::new(value, range.clone()).show_value(false).step_by(step));
-    let boxed = ui.add_sized([BOX_WIDTH, 28.0], egui::DragValue::new(value).range(range).suffix(suffix).speed(step.max(0.01)));
+    let boxed = ui.add_sized(
+        [BOX_WIDTH, 28.0],
+        egui::DragValue::new(value).range(range).suffix(suffix).speed(step.max(0.01)),
+    );
     if boxed.changed() {
         response.mark_changed();
     }
@@ -340,7 +377,12 @@ pub fn option_row(ui: &mut egui::Ui, rows: &mut Rows, opt: &OptionDef, value: &V
             let mut text: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| text_of(value));
             let before = text.clone();
             rows.block(ui, &title, &hint, |ui| {
-                ui.add(egui::TextEdit::multiline(&mut text).desired_rows(5).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6)));
+                ui.add(
+                    egui::TextEdit::multiline(&mut text)
+                        .desired_rows(5)
+                        .desired_width(f32::INFINITY)
+                        .margin(egui::Margin::symmetric(8, 6)),
+                );
             });
             if text != before {
                 ui.data_mut(|d| d.insert_temp(id, text.clone()));
@@ -361,10 +403,29 @@ pub fn option_row(ui: &mut egui::Ui, rows: &mut Rows, opt: &OptionDef, value: &V
         }
         "choice" => {
             let current = text_of(value);
-            let labels: Vec<(String, String)> = opt.choices.iter().map(|(v, l)| (v.clone(), { let t = loc(l, None); if t.is_empty() { v.clone() } else { t } })).collect();
+            let labels: Vec<(String, String)> = opt
+                .choices
+                .iter()
+                .map(|(v, l)| {
+                    (v.clone(), {
+                        let t = loc(l, None);
+                        if t.is_empty() {
+                            v.clone()
+                        } else {
+                            t
+                        }
+                    })
+                })
+                .collect();
             let mut chosen = None;
             rows.row(ui, &title, &hint, |ui| {
-                chosen = dropdown(ui, ("option", key), &opt.choice_label(&current), labels.iter().map(|(a, b)| (a.as_str(), b.as_str())), &current);
+                chosen = dropdown(
+                    ui,
+                    ("option", key),
+                    &opt.choice_label(&current),
+                    labels.iter().map(|(a, b)| (a.as_str(), b.as_str())),
+                    &current,
+                );
             });
             if let Some(c) = chosen {
                 out = Some((json!({"options": {key: c}}), Duration::ZERO));
@@ -373,13 +434,25 @@ pub fn option_row(ui: &mut egui::Ui, rows: &mut Rows, opt: &OptionDef, value: &V
         "multi" => {
             let selected: Vec<String> = text_of(value).split(',').filter(|s| !s.is_empty()).map(str::to_string).collect();
             let mut now = selected.clone();
-            let names: Vec<String> = opt.choices.iter().filter(|(v, _)| selected.contains(v)).map(|(_, l)| loc(l, None).split(" — ").next().unwrap_or("").to_string()).collect();
+            let names: Vec<String> = opt
+                .choices
+                .iter()
+                .filter(|(v, _)| selected.contains(v))
+                .map(|(_, l)| loc(l, None).split(" — ").next().unwrap_or("").to_string())
+                .collect();
             let note = if opt.limit > 0 && names.len() as i64 > opt.limit {
-                tr_owned(format!(" · показуються перші {}", opt.limit), format!(" · the first {} are shown", opt.limit))
+                tr_owned(
+                    format!(" · показуються перші {}", opt.limit),
+                    format!(" · the first {} are shown", opt.limit),
+                )
             } else {
                 String::new()
             };
-            let summary = if names.is_empty() { tr("нічого не вибрано", "nothing selected").to_string() } else { format!("{}{}", names.join(", "), note) };
+            let summary = if names.is_empty() {
+                tr("нічого не вибрано", "nothing selected").to_string()
+            } else {
+                format!("{}{}", names.join(", "), note)
+            };
             rows.row(ui, &title, &hint, |ui| {
                 egui::ComboBox::from_id_salt(("multi", key))
                     .width(ui.available_width())
@@ -399,7 +472,12 @@ pub fn option_row(ui: &mut egui::Ui, rows: &mut Rows, opt: &OptionDef, value: &V
                     });
             });
             if now != selected {
-                let ordered: Vec<&str> = opt.choices.iter().map(|(v, _)| v.as_str()).filter(|v| now.iter().any(|n| n == v)).collect();
+                let ordered: Vec<&str> = opt
+                    .choices
+                    .iter()
+                    .map(|(v, _)| v.as_str())
+                    .filter(|v| now.iter().any(|n| n == v))
+                    .collect();
                 out = Some((json!({"options": {key: ordered.join(",")}}), Duration::ZERO));
             }
         }
@@ -409,14 +487,21 @@ pub fn option_row(ui: &mut egui::Ui, rows: &mut Rows, opt: &OptionDef, value: &V
                 let total = ui.available_width();
                 let buttons = if current.is_empty() { 108.0 } else { 176.0 };
                 ui.spacing_mut().item_spacing.x = 8.0;
-                ui.allocate_ui_with_layout(Vec2::new((total - buttons).max(40.0), ROW_HEIGHT), Layout::left_to_right(Align::Center), |ui| {
-                    let name = if current.is_empty() {
-                        tr("не вибрано", "none").to_string()
-                    } else {
-                        std::path::Path::new(&current).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| current.clone())
-                    };
-                    ui.add(egui::Label::new(RichText::new(name).weak()).truncate());
-                });
+                ui.allocate_ui_with_layout(
+                    Vec2::new((total - buttons).max(40.0), ROW_HEIGHT),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        let name = if current.is_empty() {
+                            tr("не вибрано", "none").to_string()
+                        } else {
+                            std::path::Path::new(&current)
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| current.clone())
+                        };
+                        ui.add(egui::Label::new(RichText::new(name).weak()).truncate());
+                    },
+                );
                 if ui.button(tr("Обрати…", "Choose…")).clicked() {
                     let picked = rfd::FileDialog::new()
                         .set_title(&title)

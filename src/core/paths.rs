@@ -58,11 +58,20 @@ fn compute() -> Paths {
     let home = home_dir();
     if let Some(root) = std::env::var_os("DESKWIDGETS_HOME") {
         let root = PathBuf::from(root);
-        return Paths { home: root.join("home"), config: root.join("config"), cache: root.join("cache"), run: root.join("run") };
+        return Paths {
+            home: root.join("home"),
+            config: root.join("config"),
+            cache: root.join("cache"),
+            run: root.join("run"),
+        };
     }
     if cfg!(windows) {
-        let roaming = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| home.join("AppData").join("Roaming"));
-        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home.join("AppData").join("Local"));
+        let roaming = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData").join("Roaming"));
+        let local = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData").join("Local"));
         return Paths {
             config: roaming.join("DeskWidgets"),
             cache: local.join("DeskWidgets").join("cache"),
@@ -173,7 +182,14 @@ pub fn old_known_devices() -> PathBuf {
 }
 
 pub fn ensure_dirs() {
-    for dir in [config().to_path_buf(), user_widgets(), cache().to_path_buf(), previews(), images(), run().to_path_buf()] {
+    for dir in [
+        config().to_path_buf(),
+        user_widgets(),
+        cache().to_path_buf(),
+        previews(),
+        images(),
+        run().to_path_buf(),
+    ] {
         let _ = std::fs::create_dir_all(dir);
     }
     #[cfg(unix)]

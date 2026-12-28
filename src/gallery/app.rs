@@ -18,7 +18,6 @@ use crate::engine::render::Options;
 use crate::platform::integration;
 use crate::VERSION;
 
-
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Page {
     Mine,
@@ -88,15 +87,26 @@ pub fn run(configure: Option<&str>, page: Option<&str>) -> i32 {
     let page = page.map(str::to_string);
     let only_settings = configure.is_some();
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title(if only_settings { tr("Налаштування віджета", "Widget settings") } else { tr("Віджети", "Widgets") })
+        .with_title(if only_settings {
+            tr("Налаштування віджета", "Widget settings")
+        } else {
+            tr("Віджети", "Widgets")
+        })
         .with_app_id(paths::GALLERY_ID)
         .with_inner_size(if only_settings { [620.0, 780.0] } else { [1020.0, 820.0] })
         .with_min_inner_size([480.0, 420.0]);
     if let Ok(img) = image::open(paths::icon_png()) {
         let rgba = img.resize(128, 128, image::imageops::FilterType::Lanczos3).to_rgba8();
-        viewport = viewport.with_icon(egui::IconData { width: rgba.width(), height: rgba.height(), rgba: rgba.into_raw() });
+        viewport = viewport.with_icon(egui::IconData {
+            width: rgba.width(),
+            height: rgba.height(),
+            rgba: rgba.into_raw(),
+        });
     }
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
     let result = eframe::run_native(
         "DeskWidgets",
         options,
@@ -118,7 +128,13 @@ impl Gallery {
         set_lang(&settings::language(&settings));
         first_run(&mut settings);
         ui::style(&cc.egui_ctx);
-        let types: Types = std::sync::Arc::new(catalog::discover().iter().filter(|(_, t)| t.supported()).map(|(k, v)| (k.clone(), v.clone())).collect());
+        let types: Types = std::sync::Arc::new(
+            catalog::discover()
+                .iter()
+                .filter(|(_, t)| t.supported())
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        );
         let renderer = spawn_renderer(cc.egui_ctx.clone(), settings.font.clone());
         let ipc = spawn_ipc(cc.egui_ctx.clone());
         let mut gallery = Gallery {
@@ -189,8 +205,18 @@ impl Gallery {
         let now = catalog_stamp();
         if now != self.catalog_stamp {
             self.catalog_stamp = now;
-            let fresh: Types = std::sync::Arc::new(catalog::discover().iter().filter(|(_, t)| t.supported()).map(|(k, v)| (k.clone(), v.clone())).collect());
-            let changed: Vec<String> = fresh.iter().filter(|(k, t)| self.types.get(*k) != Some(t)).map(|(k, _)| k.clone()).collect();
+            let fresh: Types = std::sync::Arc::new(
+                catalog::discover()
+                    .iter()
+                    .filter(|(_, t)| t.supported())
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect(),
+            );
+            let changed: Vec<String> = fresh
+                .iter()
+                .filter(|(k, t)| self.types.get(*k) != Some(t))
+                .map(|(k, _)| k.clone())
+                .collect();
             self.types = fresh;
             if !changed.is_empty() {
                 self.request_thumbnails(Some(&changed));
@@ -209,8 +235,16 @@ impl Gallery {
             }
             let key = self.thumb_key(id);
             self.requested.insert(key.clone());
-            let opts = Options { lang: self.lang.clone(), ..Options::default() };
-            let _ = self.renderer.jobs.send(Job::Render { key, wtype: Box::new(t.clone()), opts: Box::new(opts), settings: Box::new(self.settings.clone()) });
+            let opts = Options {
+                lang: self.lang.clone(),
+                ..Options::default()
+            };
+            let _ = self.renderer.jobs.send(Job::Render {
+                key,
+                wtype: Box::new(t.clone()),
+                opts: Box::new(opts),
+                settings: Box::new(self.settings.clone()),
+            });
         }
     }
 
@@ -224,7 +258,12 @@ impl Gallery {
             options: view.inst.options.clone(),
             ..Options::default()
         };
-        let _ = self.renderer.jobs.send(Job::Render { key: "preview".into(), wtype: Box::new(view.wtype.clone()), opts: Box::new(opts), settings: Box::new(self.settings.clone()) });
+        let _ = self.renderer.jobs.send(Job::Render {
+            key: "preview".into(),
+            wtype: Box::new(view.wtype.clone()),
+            opts: Box::new(opts),
+            settings: Box::new(self.settings.clone()),
+        });
     }
 
     fn receive(&mut self, ctx: &egui::Context) {
@@ -253,7 +292,10 @@ impl Gallery {
     }
 
     fn call(&self, command: &str, args: Value) {
-        let _ = self.ipc.calls.send(IpcCall { command: command.to_string(), args });
+        let _ = self.ipc.calls.send(IpcCall {
+            command: command.to_string(),
+            args,
+        });
     }
 
     pub(super) fn toast(&mut self, text: String) {
@@ -264,13 +306,23 @@ impl Gallery {
     fn add(&mut self, type_id: &str) {
         self.call("add", json!({"type": type_id}));
         let title = self.types.get(type_id).map(|t| t.title()).unwrap_or_default();
-        self.toast(tr_owned(format!("«{title}» додано на робочий стіл"), format!("\"{title}\" added to the desktop")));
+        self.toast(tr_owned(
+            format!("«{title}» додано на робочий стіл"),
+            format!("\"{title}\" added to the desktop"),
+        ));
     }
 
     fn open_settings(&mut self, id: &str) {
-        let Some(inst) = self.instances.iter().find(|i| i.id == id).cloned() else { return };
+        let Some(inst) = self.instances.iter().find(|i| i.id == id).cloned() else {
+            return;
+        };
         let Some(t) = self.types.get(&inst.kind).cloned() else { return };
-        self.view = Some(WidgetView { inst, wtype: t, pending: Map::new(), flush_at: None });
+        self.view = Some(WidgetView {
+            inst,
+            wtype: t,
+            pending: Map::new(),
+            flush_at: None,
+        });
         self.request_preview();
     }
 
@@ -369,9 +421,17 @@ impl Gallery {
                         self.call("reload", json!({}));
                         self.page = Page::Add;
                         open_url(&folder.to_string_lossy());
-                        self.toast(tr("Створено. Натисніть + у вкладці «Додати», щоб розмістити його на робочому столі.", "Created. Click + in the \"Add\" tab to place it on the desktop.").to_string());
+                        self.toast(
+                            tr(
+                                "Створено. Натисніть + у вкладці «Додати», щоб розмістити його на робочому столі.",
+                                "Created. Click + in the \"Add\" tab to place it on the desktop.",
+                            )
+                            .to_string(),
+                        );
                     }
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => self.toast(tr("Такий віджет уже є", "That widget already exists").to_string()),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                        self.toast(tr("Такий віджет уже є", "That widget already exists").to_string())
+                    }
                     Err(e) => self.toast(e.to_string()),
                 }
             }
@@ -410,18 +470,26 @@ impl Gallery {
 
     fn about(&mut self, ctx: &egui::Context) {
         let mut open = self.show_about;
-        egui::Window::new(tr("Про програму", "About")).open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.label(RichText::new("DeskWidgets").size(22.0).strong());
-                ui.label(format!("{VERSION} · MIT"));
-                ui.add_space(6.0);
-                ui.label(tr("Віджети робочого столу в стилі macOS для Linux і Windows. Легко додати свій віджет.", "macOS-style desktop widgets for Linux and Windows. Easy to add your own."));
-                ui.add_space(6.0);
-                if ui.link("https://github.com/T0ks1k24/DeskWidgets").clicked() {
-                    open_url("https://github.com/T0ks1k24/DeskWidgets");
-                }
+        egui::Window::new(tr("Про програму", "About"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("DeskWidgets").size(22.0).strong());
+                    ui.label(format!("{VERSION} · MIT"));
+                    ui.add_space(6.0);
+                    ui.label(tr(
+                        "Віджети робочого столу в стилі macOS для Linux і Windows. Легко додати свій віджет.",
+                        "macOS-style desktop widgets for Linux and Windows. Easy to add your own.",
+                    ));
+                    ui.add_space(6.0);
+                    if ui.link("https://github.com/T0ks1k24/DeskWidgets").clicked() {
+                        open_url("https://github.com/T0ks1k24/DeskWidgets");
+                    }
+                });
             });
-        });
         self.show_about = open;
     }
 }
@@ -465,7 +533,11 @@ impl eframe::App for Gallery {
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        for (page, name) in [(Page::Mine, tr("Мої віджети", "My widgets")), (Page::Add, tr("Додати", "Add")), (Page::Prefs, tr("Налаштування", "Settings"))] {
+                        for (page, name) in [
+                            (Page::Mine, tr("Мої віджети", "My widgets")),
+                            (Page::Add, tr("Додати", "Add")),
+                            (Page::Prefs, tr("Налаштування", "Settings")),
+                        ] {
                             let selected = self.view.is_none() && self.page == page;
                             if ui::tab(ui, name, selected).clicked() {
                                 self.page = page;
@@ -498,7 +570,9 @@ impl eframe::App for Gallery {
                     });
                 });
         }
-        let page_frame = egui::Frame::new().fill(ctx.style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(24, 18));
+        let page_frame = egui::Frame::new()
+            .fill(ctx.style().visuals.panel_fill)
+            .inner_margin(egui::Margin::symmetric(24, 18));
         egui::CentralPanel::default().frame(page_frame).show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 if self.view.is_some() {
@@ -514,13 +588,15 @@ impl eframe::App for Gallery {
         });
         // toasts
         if !self.toasts.is_empty() {
-            egui::Area::new(egui::Id::new("toasts")).anchor(egui::Align2::CENTER_BOTTOM, [0.0, -16.0]).show(ctx, |ui| {
-                for (text, _) in &self.toasts {
-                    egui::Frame::popup(ui.style()).corner_radius(10.0).show(ui, |ui| {
-                        ui.label(text);
-                    });
-                }
-            });
+            egui::Area::new(egui::Id::new("toasts"))
+                .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -16.0])
+                .show(ctx, |ui| {
+                    for (text, _) in &self.toasts {
+                        egui::Frame::popup(ui.style()).corner_radius(10.0).show(ui, |ui| {
+                            ui.label(text);
+                        });
+                    }
+                });
             ctx.request_repaint_after(Duration::from_millis(500));
         }
         if self.show_about {
@@ -565,7 +641,11 @@ fn catalog_stamp() -> Option<SystemTime> {
         }
         for entry in std::fs::read_dir(dir).ok()?.filter_map(|e| e.ok()) {
             let path = entry.path();
-            let stamp = if path.is_dir() { newest(&path, depth - 1) } else { entry.metadata().ok().and_then(|m| m.modified().ok()) };
+            let stamp = if path.is_dir() {
+                newest(&path, depth - 1)
+            } else {
+                entry.metadata().ok().and_then(|m| m.modified().ok())
+            };
             best = best.max(stamp);
         }
         best

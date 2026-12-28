@@ -25,7 +25,11 @@ fn dpi(monitor: HMONITOR) -> u32 {
         }
         let value = GetDeviceCaps(Some(dc), LOGPIXELSX);
         ReleaseDC(None, dc);
-        if value > 0 { value as u32 } else { 96 }
+        if value > 0 {
+            value as u32
+        } else {
+            96
+        }
     }
 }
 

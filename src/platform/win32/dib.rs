@@ -30,14 +30,22 @@ impl Dib {
                 ..Default::default()
             };
             let mut bits: *mut c_void = std::ptr::null_mut();
-            let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).map_err(|e| format!("CreateDIBSection({width}x{height}): {e}"))?;
+            let bitmap =
+                CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).map_err(|e| format!("CreateDIBSection({width}x{height}): {e}"))?;
             let dc = CreateCompatibleDC(None);
             if dc.is_invalid() {
                 let _ = DeleteObject(bitmap.into());
                 return Err("CreateCompatibleDC failed".into());
             }
             let old = SelectObject(dc, bitmap.into());
-            Ok(Dib { width, height, bitmap, dc, old, bits })
+            Ok(Dib {
+                width,
+                height,
+                bitmap,
+                dc,
+                old,
+                bits,
+            })
         }
     }
 

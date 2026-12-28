@@ -34,7 +34,9 @@ pub fn default_gateway() -> String {
         }
         return String::new();
     }
-    let Ok(text) = std::fs::read_to_string("/proc/net/route") else { return String::new() };
+    let Ok(text) = std::fs::read_to_string("/proc/net/route") else {
+        return String::new();
+    };
     let mut best: Option<(u32, String)> = None;
     for line in text.lines().skip(1) {
         let f: Vec<&str> = line.split_whitespace().collect();
@@ -87,7 +89,14 @@ pub fn neighbours(iface: &str, ip: &str) -> Vec<(String, String)> {
 }
 
 fn vendor(mac: &str, nmap: &Path) -> String {
-    let prefix: String = mac.chars().filter(|c| *c != ':' && *c != '-').collect::<String>().to_uppercase().chars().take(6).collect();
+    let prefix: String = mac
+        .chars()
+        .filter(|c| *c != ':' && *c != '-')
+        .collect::<String>()
+        .to_uppercase()
+        .chars()
+        .take(6)
+        .collect();
     let mut candidates = vec![std::path::PathBuf::from("/usr/share/nmap/nmap-mac-prefixes")];
     if let Some(dir) = nmap.parent() {
         candidates.push(dir.join("nmap-mac-prefixes"));
@@ -131,7 +140,11 @@ pub fn run(cache: &Path, known_path: &Path, seen_path: &Path, log_path: &Path, l
         .filter(|l| l.contains('|'))
         .map(|l| l.split('|').next().unwrap_or("").trim().to_lowercase())
         .collect();
-    let seen: HashSet<String> = std::fs::read_to_string(seen_path).unwrap_or_default().lines().map(|l| l.trim().to_lowercase()).collect();
+    let seen: HashSet<String> = std::fs::read_to_string(seen_path)
+        .unwrap_or_default()
+        .lines()
+        .map(|l| l.trim().to_lowercase())
+        .collect();
     let (mut macs, mut unknown): (HashSet<String>, Vec<(String, String, String)>) = (HashSet::new(), Vec::new());
     for (address, mac) in neighbours(&iface, &ip) {
         let mac = mac.to_lowercase();
@@ -153,10 +166,26 @@ pub fn run(cache: &Path, known_path: &Path, seen_path: &Path, log_path: &Path, l
         }
         if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(log_path) {
             let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
-            let _ = writeln!(f, "{now} {}: {address} · {mac} · {}", tr("НОВИЙ пристрій", "NEW device"), if maker.is_empty() { "?" } else { maker });
+            let _ = writeln!(
+                f,
+                "{now} {}: {address} · {mac} · {}",
+                tr("НОВИЙ пристрій", "NEW device"),
+                if maker.is_empty() { "?" } else { maker }
+            );
         }
-        let body = format!("{address} · {}\nMAC: {mac}", if maker.is_empty() { tr("невідомий виробник", "unknown vendor") } else { maker });
-        let _ = ipc::request("notify", json!({"title": tr("Новий пристрій у мережі", "New device on your network"), "body": body}), Duration::from_secs(15));
+        let body = format!(
+            "{address} · {}\nMAC: {mac}",
+            if maker.is_empty() {
+                tr("невідомий виробник", "unknown vendor")
+            } else {
+                maker
+            }
+        );
+        let _ = ipc::request(
+            "notify",
+            json!({"title": tr("Новий пристрій у мережі", "New device on your network"), "body": body}),
+            Duration::from_secs(15),
+        );
     }
     let count = macs.len().to_string();
     if unknown.is_empty() {
@@ -169,7 +198,9 @@ pub fn run(cache: &Path, known_path: &Path, seen_path: &Path, log_path: &Path, l
 
 /// "192.168.1.23" with prefix 24 -> "192.168.1.0/24".
 pub fn subnet(ip: &str, prefix: u8) -> String {
-    let Ok(addr) = ip.parse::<std::net::Ipv4Addr>() else { return format!("{ip}/{prefix}") };
+    let Ok(addr) = ip.parse::<std::net::Ipv4Addr>() else {
+        return format!("{ip}/{prefix}");
+    };
     let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix.min(32)) };
     format!("{}/{}", std::net::Ipv4Addr::from(u32::from(addr) & mask), prefix)
 }

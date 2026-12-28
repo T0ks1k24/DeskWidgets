@@ -56,9 +56,17 @@ fn value(words: &[&str], info: &SysInfo) -> String {
         "freq_g" => show(&info.cpu()["freq_ghz"]),
         "mem" | "memmax" | "memperc" | "swap" | "swapmax" | "swapperc" => {
             let m = info.memory();
-            let (total, used) = if name.starts_with("mem") { (num(&m["total"]), num(&m["used"])) } else { (num(&m["swap_total"]), num(&m["swap_used"])) };
+            let (total, used) = if name.starts_with("mem") {
+                (num(&m["total"]), num(&m["used"]))
+            } else {
+                (num(&m["swap_total"]), num(&m["swap_used"]))
+            };
             if name.ends_with("perc") {
-                return if total > 0.0 { format!("{}", (100.0 * used / total).round() as i64) } else { "0".into() };
+                return if total > 0.0 {
+                    format!("{}", (100.0 * used / total).round() as i64)
+                } else {
+                    "0".into()
+                };
             }
             size(if name.ends_with("max") { total } else { used })
         }
@@ -79,13 +87,23 @@ fn value(words: &[&str], info: &SysInfo) -> String {
         "addr" => show(&info.net()["ip"]),
         "wireless_essid" => {
             let n = info.net();
-            if n["kind"] == "wifi" { show(&n["name"]) } else { String::new() }
+            if n["kind"] == "wifi" {
+                show(&n["name"])
+            } else {
+                String::new()
+            }
         }
         "fs_used_perc" | "fs_used" | "fs_size" => {
             let usage = info.disk(if arg.is_empty() { None } else { Some(arg) });
             let (total, used) = (num(&usage["total"]), num(&usage["used"]));
             match *name {
-                "fs_used_perc" => if total > 0.0 { format!("{}", (100.0 * used / total).round() as i64) } else { "0".into() },
+                "fs_used_perc" => {
+                    if total > 0.0 {
+                        format!("{}", (100.0 * used / total).round() as i64)
+                    } else {
+                        "0".into()
+                    }
+                }
                 "fs_used" => size(used),
                 _ => size(total),
             }
@@ -98,7 +116,11 @@ fn value(words: &[&str], info: &SysInfo) -> String {
 fn size(mut number: f64) -> String {
     for unit in ["B", "KiB", "MiB", "GiB", "TiB"] {
         if number < 1024.0 || unit == "TiB" {
-            return if matches!(unit, "B" | "KiB" | "MiB") { format!("{number:.0}{unit}") } else { format!("{number:.1}{unit}") };
+            return if matches!(unit, "B" | "KiB" | "MiB") {
+                format!("{number:.0}{unit}")
+            } else {
+                format!("{number:.1}{unit}")
+            };
         }
         number /= 1024.0;
     }

@@ -14,8 +14,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use tiny_skia::{
-    BlendMode, Color, FillRule, FilterQuality, GradientStop, LinearGradient, LineCap, LineJoin, Mask, Paint, Path,
-    PathBuilder, Pattern as SkPattern, Pixmap, Point, RadialGradient, Rect, SpreadMode, Stroke, StrokeDash, Transform,
+    BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient, Mask, Paint, Path, PathBuilder, Pattern as SkPattern,
+    Pixmap, Point, RadialGradient, Rect, SpreadMode, Stroke, StrokeDash, Transform,
 };
 
 use super::fonts::{FontMap, FontSpec};
@@ -39,7 +39,14 @@ pub struct Matrix {
 }
 
 impl Matrix {
-    pub const IDENTITY: Matrix = Matrix { xx: 1.0, yx: 0.0, xy: 0.0, yy: 1.0, x0: 0.0, y0: 0.0 };
+    pub const IDENTITY: Matrix = Matrix {
+        xx: 1.0,
+        yx: 0.0,
+        xy: 0.0,
+        yy: 1.0,
+        x0: 0.0,
+        y0: 0.0,
+    };
 
     pub fn apply(&self, x: f64, y: f64) -> (f64, f64) {
         (self.xx * x + self.xy * y + self.x0, self.yx * x + self.yy * y + self.y0)
@@ -88,7 +95,14 @@ impl Matrix {
             return None;
         }
         let (xx, yx, xy, yy) = (self.yy / det, -self.yx / det, -self.xy / det, self.xx / det);
-        Some(Matrix { xx, yx, xy, yy, x0: -(xx * self.x0 + xy * self.y0), y0: -(yx * self.x0 + yy * self.y0) })
+        Some(Matrix {
+            xx,
+            yx,
+            xy,
+            yy,
+            x0: -(xx * self.x0 + xy * self.y0),
+            y0: -(yx * self.x0 + yy * self.y0),
+        })
     }
 
     /// The factor lengths grow by (exact for the uniform scales widgets use).
@@ -97,7 +111,14 @@ impl Matrix {
     }
 
     pub fn to_transform(&self) -> Transform {
-        Transform::from_row(self.xx as f32, self.yx as f32, self.xy as f32, self.yy as f32, self.x0 as f32, self.y0 as f32)
+        Transform::from_row(
+            self.xx as f32,
+            self.yx as f32,
+            self.xy as f32,
+            self.yy as f32,
+            self.x0 as f32,
+            self.y0 as f32,
+        )
     }
 }
 
@@ -106,9 +127,23 @@ impl Matrix {
 #[derive(Clone, Debug)]
 pub enum PatternKind {
     Solid([f32; 4]),
-    Linear { p0: (f64, f64), p1: (f64, f64), stops: Vec<(f32, [f32; 4])> },
-    Radial { c0: (f64, f64), r0: f64, c1: (f64, f64), r1: f64, stops: Vec<(f32, [f32; 4])> },
-    Image { surface: Surface, ox: f64, oy: f64 },
+    Linear {
+        p0: (f64, f64),
+        p1: (f64, f64),
+        stops: Vec<(f32, [f32; 4])>,
+    },
+    Radial {
+        c0: (f64, f64),
+        r0: f64,
+        c1: (f64, f64),
+        r1: f64,
+        stops: Vec<(f32, [f32; 4])>,
+    },
+    Image {
+        surface: Surface,
+        ox: f64,
+        oy: f64,
+    },
 }
 
 pub struct Pattern {
@@ -125,7 +160,11 @@ impl Pattern {
             PatternKind::Image { .. } => SpreadMode::Pad,
             _ => SpreadMode::Pad,
         };
-        Rc::new(RefCell::new(Pattern { kind, filter: FilterQuality::Bilinear, extend }))
+        Rc::new(RefCell::new(Pattern {
+            kind,
+            filter: FilterQuality::Bilinear,
+            extend,
+        }))
     }
 
     pub fn solid(r: f64, g: f64, b: f64, a: f64) -> PatternRef {
@@ -497,7 +536,11 @@ impl Context {
         let pattern = self.gs.source.clone();
         let pattern = pattern.borrow();
         let ctm = self.gs.source_ctm;
-        let mut paint = Paint { anti_alias: true, blend_mode: self.blend_mode(), ..Paint::default() };
+        let mut paint = Paint {
+            anti_alias: true,
+            blend_mode: self.blend_mode(),
+            ..Paint::default()
+        };
         let mask = self.gs.clip.as_ref();
         let dest = self.surface.clone();
         match &pattern.kind {
@@ -737,7 +780,9 @@ impl Context {
                         py,
                     ));
                 }
-                S::CubicTo(a, b, c) => self.path.push(Seg::Cubic(a.x as f64, a.y as f64, b.x as f64, b.y as f64, c.x as f64, c.y as f64)),
+                S::CubicTo(a, b, c) => self
+                    .path
+                    .push(Seg::Cubic(a.x as f64, a.y as f64, b.x as f64, b.y as f64, c.x as f64, c.y as f64)),
                 S::Close => self.path.push(Seg::Close),
             }
             seg_count += 1;
@@ -762,7 +807,8 @@ fn empty_path() -> Path {
     let mut pb = PathBuilder::new();
     pb.move_to(0.0, 0.0);
     pb.line_to(0.0, 0.0);
-    pb.finish().unwrap_or_else(|| PathBuilder::from_rect(Rect::from_xywh(0.0, 0.0, 1.0, 1.0).unwrap()))
+    pb.finish()
+        .unwrap_or_else(|| PathBuilder::from_rect(Rect::from_xywh(0.0, 0.0, 1.0, 1.0).unwrap()))
 }
 
 fn pattern_single_color(kind: &PatternKind, alpha: f32) -> Color {
@@ -859,7 +905,11 @@ mod tests {
     fn gradient_keeps_the_matrix_of_set_source() {
         let mut cx = context(20, 20);
         cx.scale(2.0, 2.0);
-        let g = Pattern::new(PatternKind::Linear { p0: (0.0, 0.0), p1: (0.0, 10.0), stops: vec![] });
+        let g = Pattern::new(PatternKind::Linear {
+            p0: (0.0, 0.0),
+            p1: (0.0, 10.0),
+            stops: vec![],
+        });
         g.borrow_mut().add_stop(0.0, [1.0, 1.0, 1.0, 1.0]);
         g.borrow_mut().add_stop(1.0, [0.0, 0.0, 0.0, 1.0]);
         cx.set_source(g);

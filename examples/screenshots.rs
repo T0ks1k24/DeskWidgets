@@ -42,14 +42,28 @@ impl Shots {
     fn canvas(&self, w: i32, h: i32) -> (Surface, Context) {
         let surface = new_surface(w as u32, h as u32).unwrap();
         let mut cr = Context::new(surface.clone(), self.fonts.clone());
-        let g = Pattern::new(PatternKind::Linear { p0: (0.0, 0.0), p1: (w as f64, h as f64), stops: vec![] });
+        let g = Pattern::new(PatternKind::Linear {
+            p0: (0.0, 0.0),
+            p1: (w as f64, h as f64),
+            stops: vec![],
+        });
         for (stop, c) in [(0.0, [0.80, 0.78, 0.98]), (0.45, [0.98, 0.80, 0.90]), (1.0, [0.70, 0.86, 0.98])] {
             g.borrow_mut().add_stop(stop, [c[0], c[1], c[2], 1.0]);
         }
         cr.set_source(g);
         cr.paint();
-        for (cx, cy, r, c) in [(0.2, 0.25, 0.35, [0.55f32, 0.45, 0.95]), (0.85, 0.7, 0.4, [1.0, 0.55, 0.75]), (0.55, 0.95, 0.3, [0.45, 0.75, 1.0])] {
-            let rg = Pattern::new(PatternKind::Radial { c0: (cx * w as f64, cy * h as f64), r0: 0.0, c1: (cx * w as f64, cy * h as f64), r1: r * w as f64, stops: vec![] });
+        for (cx, cy, r, c) in [
+            (0.2, 0.25, 0.35, [0.55f32, 0.45, 0.95]),
+            (0.85, 0.7, 0.4, [1.0, 0.55, 0.75]),
+            (0.55, 0.95, 0.3, [0.45, 0.75, 1.0]),
+        ] {
+            let rg = Pattern::new(PatternKind::Radial {
+                c0: (cx * w as f64, cy * h as f64),
+                r0: 0.0,
+                c1: (cx * w as f64, cy * h as f64),
+                r1: r * w as f64,
+                stops: vec![],
+            });
             rg.borrow_mut().add_stop(0.0, [c[0], c[1], c[2], 0.45]);
             rg.borrow_mut().add_stop(1.0, [c[0], c[1], c[2], 0.0]);
             cr.set_source(rg);
@@ -88,7 +102,11 @@ fn hero(s: &Shots) {
     let jobs: Vec<(&str, Job, (i32, i32))> = vec![
         ("clock", ("clock", "small", "glass", "auto", json!({})), (0, 0)),
         ("calendar", ("calendar", "medium", "glass", "auto", json!({})), (1, 0)),
-        ("weather", ("weather", "large", "glass", "auto", json!({"city": "Kyiv", "title": city})), (0, 1)),
+        (
+            "weather",
+            ("weather", "large", "glass", "auto", json!({"city": "Kyiv", "title": city})),
+            (0, 1),
+        ),
         ("system", ("system", "medium", "graphite", "auto", json!({})), (2, 1)),
         ("media", ("media", "medium", "glass", "auto", json!({})), (2, 2)),
         ("note", ("note", "small", "color", "yellow", json!({})), (2, 3)),
@@ -137,29 +155,56 @@ fn anime_sheet(s: &Shots) {
     let (surface, mut cr) = s.canvas(40 + 388 + 388 + 388 + 30, 40 + 388 + 10);
     place(&mut cr, &s.render(("anime_schedule", "large", "sakura", "auto", json!({}))), 20, 20);
     place(&mut cr, &s.render(("anime_quote", "medium", "sakura", "auto", json!({}))), 20 + 388, 20);
-    place(&mut cr, &s.render(("manga_clock", "medium", "manga", "auto", json!({}))), 20 + 388, 20 + 186);
+    place(
+        &mut cr,
+        &s.render(("manga_clock", "medium", "manga", "auto", json!({}))),
+        20 + 388,
+        20 + 186,
+    );
     place(&mut cr, &s.render(("digital", "medium", "neon", "auto", json!({}))), 20 + 2 * 388, 20);
-    place(&mut cr, &s.render(("anime_schedule", "medium", "neon", "auto", json!({}))), 20 + 2 * 388, 20 + 186);
+    place(
+        &mut cr,
+        &s.render(("anime_schedule", "medium", "neon", "auto", json!({}))),
+        20 + 2 * 388,
+        20 + 186,
+    );
     s.save(&surface, "anime");
 }
 
 fn sizes_sheet(s: &Shots) {
     let (surface, mut cr) = s.canvas(40 + 202 + 388 + 388 + 20, 40 + 388);
     place(&mut cr, &s.render(("weather", "small", "glass", "auto", json!({"city": "Kyiv"}))), 20, 20);
-    place(&mut cr, &s.render(("weather", "medium", "glass", "auto", json!({"city": "Kyiv"}))), 20 + 202, 20);
-    place(&mut cr, &s.render(("weather", "large", "glass", "auto", json!({"city": "Kyiv"}))), 20 + 202 + 388, 20);
+    place(
+        &mut cr,
+        &s.render(("weather", "medium", "glass", "auto", json!({"city": "Kyiv"}))),
+        20 + 202,
+        20,
+    );
+    place(
+        &mut cr,
+        &s.render(("weather", "large", "glass", "auto", json!({"city": "Kyiv"}))),
+        20 + 202 + 388,
+        20,
+    );
     s.save(&surface, "sizes");
 }
 
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let out = std::env::var_os("DESKWIDGETS_SHOTS_OUT").map(PathBuf::from).unwrap_or_else(|| root.join("docs").join("screenshots"));
+    let out = std::env::var_os("DESKWIDGETS_SHOTS_OUT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("docs").join("screenshots"));
     std::fs::create_dir_all(&out).unwrap();
     let fonts = Arc::new(FontMap::new(&settings::load().font));
     let types = catalog::discover();
     for lang in ["en", "uk"] {
         set_lang(lang);
-        let shots = Shots { types: types.clone(), fonts: fonts.clone(), out: out.clone(), lang };
+        let shots = Shots {
+            types: types.clone(),
+            fonts: fonts.clone(),
+            out: out.clone(),
+            lang,
+        };
         hero(&shots);
         styles_sheet(&shots);
         accents_sheet(&shots);

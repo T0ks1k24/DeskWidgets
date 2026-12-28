@@ -28,7 +28,10 @@ pub fn player_name(identity: &str) -> String {
     let name = identity.replace("Mozilla ", "");
     let name = name.split('_').next().unwrap_or("").trim().to_string();
     let mut chars = name.chars();
-    chars.next().map(|f| f.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+    chars
+        .next()
+        .map(|f| f.to_uppercase().collect::<String>() + chars.as_str())
+        .unwrap_or_default()
 }
 
 fn text(v: &ZValue) -> Option<String> {
@@ -84,7 +87,10 @@ struct PlayerState {
 /// The player to show: the most recently changed one that is playing, else the most recent paused one.
 fn active(players: &HashMap<String, PlayerState>) -> Option<&PlayerState> {
     for status in ["Playing", "Paused"] {
-        let found = players.values().filter(|p| p.status == status && !p.title.is_empty()).max_by(|a, b| a.changed.partial_cmp(&b.changed).unwrap_or(std::cmp::Ordering::Equal));
+        let found = players
+            .values()
+            .filter(|p| p.status == status && !p.title.is_empty())
+            .max_by(|a, b| a.changed.partial_cmp(&b.changed).unwrap_or(std::cmp::Ordering::Equal));
         if found.is_some() {
             return found;
         }
@@ -106,13 +112,24 @@ pub struct Media {
 
 impl Media {
     pub fn new() -> Media {
-        Media { snapshot: Snapshot::default(), poller: None, connection: None, active_name: Arc::new(Mutex::new(None)) }
+        Media {
+            snapshot: Snapshot::default(),
+            poller: None,
+            connection: None,
+            active_name: Arc::new(Mutex::new(None)),
+        }
     }
 }
 
 fn list_players(conn: &Connection) -> Result<Vec<String>, String> {
     let reply = conn
-        .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &())
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "ListNames",
+            &(),
+        )
         .map_err(|e| e.to_string())?;
     let names: Vec<String> = reply.body().deserialize().map_err(|e| e.to_string())?;
     Ok(names.into_iter().filter(|n| n.starts_with(&format!("{MPRIS}."))).collect())
@@ -120,13 +137,20 @@ fn list_players(conn: &Connection) -> Result<Vec<String>, String> {
 
 fn read_player(conn: &Connection, state: &mut PlayerState) -> Result<(), String> {
     let reply = conn
-        .call_method(Some(state.name.as_str()), MPRIS_PATH, Some("org.freedesktop.DBus.Properties"), "GetAll", &(MPRIS_PLAYER,))
+        .call_method(
+            Some(state.name.as_str()),
+            MPRIS_PATH,
+            Some("org.freedesktop.DBus.Properties"),
+            "GetAll",
+            &(MPRIS_PLAYER,),
+        )
         .map_err(|e| e.to_string())?;
     let props: HashMap<String, OwnedValue> = reply.body().deserialize().map_err(|e| e.to_string())?;
     let t = now();
     let status = props.get("PlaybackStatus").and_then(|v| text(v)).unwrap_or_else(|| "Stopped".into());
     let rate = props.get("Rate").and_then(|v| number(v)).filter(|r| *r != 0.0).unwrap_or(1.0);
-    let (mut trackid, mut title, mut artist, mut album, mut length, mut art_url) = (String::new(), String::new(), String::new(), String::new(), 0.0, String::new());
+    let (mut trackid, mut title, mut artist, mut album, mut length, mut art_url) =
+        (String::new(), String::new(), String::new(), String::new(), 0.0, String::new());
     if let Some(ZValue::Dict(meta)) = props.get("Metadata").map(|v| &**v) {
         for (key, value) in meta.iter() {
             match text(key).as_deref() {
@@ -172,7 +196,15 @@ fn read_player(conn: &Connection, state: &mut PlayerState) -> Result<(), String>
 }
 
 fn read_identity(conn: &Connection, name: &str) -> Option<String> {
-    let reply = conn.call_method(Some(name), MPRIS_PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(MPRIS, "Identity")).ok()?;
+    let reply = conn
+        .call_method(
+            Some(name),
+            MPRIS_PATH,
+            Some("org.freedesktop.DBus.Properties"),
+            "Get",
+            &(MPRIS, "Identity"),
+        )
+        .ok()?;
     let value: OwnedValue = reply.body().deserialize().ok()?;
     text(&value)
 }
@@ -228,7 +260,10 @@ impl Provider for Media {
         snapshot.publish(json!({"status": "none"}));
         let active_name = self.active_name.clone();
         let mut players: HashMap<String, PlayerState> = HashMap::new();
-        let mut art = Art { url: String::new(), path: Arc::new(Mutex::new(String::new())) };
+        let mut art = Art {
+            url: String::new(),
+            path: Arc::new(Mutex::new(String::new())),
+        };
         self.poller = Some(Poller::spawn("media", Duration::from_secs(1), move |_| {
             let names = list_players(&conn)?;
             players.retain(|n, _| names.contains(n));
@@ -277,7 +312,9 @@ impl Provider for Media {
         if !COMMANDS.contains(&command) {
             return false;
         }
-        let (Some(name), Some(conn)) = (self.active_name.lock().unwrap().clone(), self.connection.clone()) else { return false };
+        let (Some(name), Some(conn)) = (self.active_name.lock().unwrap().clone(), self.connection.clone()) else {
+            return false;
+        };
         let command = command.to_string();
         std::thread::spawn(move || {
             let _ = conn.call_method(Some(name.as_str()), MPRIS_PATH, Some(MPRIS_PLAYER), command.as_str(), &());
@@ -299,7 +336,13 @@ mod tests {
 
     #[test]
     fn the_playing_player_wins_over_a_paused_one() {
-        let mk = |name: &str, status: &str, changed: f64| PlayerState { name: name.into(), status: status.into(), title: "t".into(), changed, ..PlayerState::default() };
+        let mk = |name: &str, status: &str, changed: f64| PlayerState {
+            name: name.into(),
+            status: status.into(),
+            title: "t".into(),
+            changed,
+            ..PlayerState::default()
+        };
         let mut players = HashMap::new();
         players.insert("a".to_string(), mk("a", "Paused", 100.0));
         players.insert("b".to_string(), mk("b", "Playing", 1.0));

@@ -14,8 +14,8 @@ use super::compat;
 use super::http::{self, Request};
 use super::runtime::WidgetContext;
 use super::sysinfo::SysInfo;
-use crate::core::util::{self, log};
 use crate::core::paths;
+use crate::core::util::{self, log};
 
 /// A JSON value as a Lua one: arrays start at 1, null becomes nil, integers stay integers.
 pub fn json_to_lua(lua: &Lua, value: &Value) -> LuaResult<LuaValue> {
@@ -50,7 +50,11 @@ fn lossy(s: &mlua::String) -> String {
 
 fn strings(table: Option<Table>) -> Vec<String> {
     let Some(table) = table else { return Vec::new() };
-    table.sequence_values::<mlua::String>().filter_map(|v| v.ok()).map(|s| lossy(&s)).collect()
+    table
+        .sequence_values::<mlua::String>()
+        .filter_map(|v| v.ok())
+        .map(|s| lossy(&s))
+        .collect()
 }
 
 /// Builds the `host` table for one widget.
@@ -86,101 +90,141 @@ pub fn table(lua: &Lua, ctx: &WidgetContext) -> LuaResult<Table> {
     t.set("fonts", fonts)?;
     t.set("sys", sys_table(lua, &ctx.sysinfo)?)?;
 
-    t.set("log", lua.create_function(|_, message: mlua::String| {
-        log(lossy(&message));
-        Ok(())
-    })?)?;
+    t.set(
+        "log",
+        lua.create_function(|_, message: mlua::String| {
+            log(lossy(&message));
+            Ok(())
+        })?,
+    )?;
 
     let images = ctx.images.clone();
-    t.set("load_image", lua.create_function(move |_, path: mlua::String| {
-        Ok(images.borrow_mut().load(&lossy(&path)).map(Surf))
-    })?)?;
+    t.set(
+        "load_image",
+        lua.create_function(move |_, path: mlua::String| Ok(images.borrow_mut().load(&lossy(&path)).map(Surf)))?,
+    )?;
 
     let services = ctx.services.clone();
-    t.set("service", lua.create_function(move |lua, name: mlua::String| match services.snapshot(&lossy(&name)) {
-        Some(value) => json_to_lua(lua, &value),
-        None => Ok(LuaValue::Nil),
-    })?)?;
+    t.set(
+        "service",
+        lua.create_function(move |lua, name: mlua::String| match services.snapshot(&lossy(&name)) {
+            Some(value) => json_to_lua(lua, &value),
+            None => Ok(LuaValue::Nil),
+        })?,
+    )?;
     let services = ctx.services.clone();
-    t.set("media_control", lua.create_function(move |_, command: mlua::String| Ok(services.media_control(&lossy(&command))))?)?;
+    t.set(
+        "media_control",
+        lua.create_function(move |_, command: mlua::String| Ok(services.media_control(&lossy(&command))))?,
+    )?;
 
     let widget_dir = ctx.wtype.dir.clone();
     let dir = widget_dir.clone();
-    t.set("run", lua.create_function(move |_, argv: Option<Table>| {
-        let argv = strings(argv);
-        if let Some((program, args)) = argv.split_first() {
-            run_background(program, args, Some(&dir));
-        }
-        Ok(())
-    })?)?;
+    t.set(
+        "run",
+        lua.create_function(move |_, argv: Option<Table>| {
+            let argv = strings(argv);
+            if let Some((program, args)) = argv.split_first() {
+                run_background(program, args, Some(&dir));
+            }
+            Ok(())
+        })?,
+    )?;
     let dir = widget_dir.clone();
-    t.set("python", lua.create_function(move |_, (script, args): (mlua::String, Option<Table>)| {
-        let mut argv = vec![lossy(&script)];
-        argv.extend(strings(args));
-        let python = if cfg!(windows) { "python" } else { "python3" };
-        run_background(python, &argv, Some(&dir));
-        Ok(())
-    })?)?;
+    t.set(
+        "python",
+        lua.create_function(move |_, (script, args): (mlua::String, Option<Table>)| {
+            let mut argv = vec![lossy(&script)];
+            argv.extend(strings(args));
+            let python = if cfg!(windows) { "python" } else { "python3" };
+            run_background(python, &argv, Some(&dir));
+            Ok(())
+        })?,
+    )?;
     let dir = widget_dir;
-    t.set("shell", lua.create_function(move |_, command: mlua::String| {
-        let command = lossy(&command);
-        if cfg!(windows) {
-            run_background("cmd", &["/C".to_string(), command], Some(&dir));
-        } else {
-            run_background("sh", &["-c".to_string(), command], Some(&dir));
-        }
-        Ok(())
-    })?)?;
-    t.set("popen", lua.create_function(|_, command: mlua::String| Ok(shell_output(&lossy(&command))))?)?;
+    t.set(
+        "shell",
+        lua.create_function(move |_, command: mlua::String| {
+            let command = lossy(&command);
+            if cfg!(windows) {
+                run_background("cmd", &["/C".to_string(), command], Some(&dir));
+            } else {
+                run_background("sh", &["-c".to_string(), command], Some(&dir));
+            }
+            Ok(())
+        })?,
+    )?;
+    t.set(
+        "popen",
+        lua.create_function(|_, command: mlua::String| Ok(shell_output(&lossy(&command))))?,
+    )?;
     t.set("quote", lua.create_function(|_, text: mlua::String| Ok(quote(&lossy(&text))))?)?;
-    t.set("open_url", lua.create_function(|_, url: mlua::String| {
-        open_url(&lossy(&url));
-        Ok(())
-    })?)?;
+    t.set(
+        "open_url",
+        lua.create_function(|_, url: mlua::String| {
+            open_url(&lossy(&url));
+            Ok(())
+        })?,
+    )?;
     let notify = ctx.notify.clone();
-    t.set("notify", lua.create_function(move |_, (title, body): (mlua::String, Option<mlua::String>)| {
-        notify(&lossy(&title), &body.map(|b| lossy(&b)).unwrap_or_default());
-        Ok(())
-    })?)?;
+    t.set(
+        "notify",
+        lua.create_function(move |_, (title, body): (mlua::String, Option<mlua::String>)| {
+            notify(&lossy(&title), &body.map(|b| lossy(&b)).unwrap_or_default());
+            Ok(())
+        })?,
+    )?;
     t.set("tz_offset", lua.create_function(|_, zone: mlua::String| Ok(tz_offset(&lossy(&zone))))?)?;
     let info = ctx.sysinfo.clone();
-    t.set("conky_parse", lua.create_function(move |_, text: mlua::String| Ok(compat::conky_parse(&lossy(&text), &info)))?)?;
+    t.set(
+        "conky_parse",
+        lua.create_function(move |_, text: mlua::String| Ok(compat::conky_parse(&lossy(&text), &info)))?,
+    )?;
 
-    t.set("http", lua.create_function(|lua, (url, opts): (mlua::String, Option<Table>)| {
-        let mut req = Request { url: lossy(&url), every: 900.0, ..Request::default() };
-        if let Some(o) = opts {
-            req.method = o.get::<Option<String>>("method")?.unwrap_or_default().to_uppercase();
-            req.body = o.get::<Option<mlua::String>>("body")?.map(|b| lossy(&b));
-            req.every = o.get::<Option<f64>>("every")?.unwrap_or(900.0);
-            if let Some(headers) = o.get::<Option<Table>>("headers")? {
-                for pair in headers.pairs::<mlua::String, mlua::String>() {
-                    let (k, v) = pair?;
-                    req.headers.push((lossy(&k), lossy(&v)));
+    t.set(
+        "http",
+        lua.create_function(|lua, (url, opts): (mlua::String, Option<Table>)| {
+            let mut req = Request {
+                url: lossy(&url),
+                every: 900.0,
+                ..Request::default()
+            };
+            if let Some(o) = opts {
+                req.method = o.get::<Option<String>>("method")?.unwrap_or_default().to_uppercase();
+                req.body = o.get::<Option<mlua::String>>("body")?.map(|b| lossy(&b));
+                req.every = o.get::<Option<f64>>("every")?.unwrap_or(900.0);
+                if let Some(headers) = o.get::<Option<Table>>("headers")? {
+                    for pair in headers.pairs::<mlua::String, mlua::String>() {
+                        let (k, v) = pair?;
+                        req.headers.push((lossy(&k), lossy(&v)));
+                    }
+                }
+                if req.method.is_empty() && req.body.is_some() {
+                    req.method = "POST".into();
                 }
             }
-            if req.method.is_empty() && req.body.is_some() {
-                req.method = "POST".into();
+            if req.method.is_empty() {
+                req.method = "GET".into();
             }
-        }
-        if req.method.is_empty() {
-            req.method = "GET".into();
-        }
-        let reply = http::get(&req);
-        let body = match &reply.body {
-            Some(b) => LuaValue::String(lua.create_string(b.as_bytes())?),
-            None => LuaValue::Nil,
-        };
-        Ok((body, reply.status, reply.age, reply.stamp))
-    })?)?;
-    t.set("download", lua.create_function(|_, url: mlua::String| {
-        Ok(http::download(&lossy(&url)).map(|p| p.to_string_lossy().into_owned()))
-    })?)?;
-    t.set("json_decode", lua.create_function(|lua, text: mlua::String| {
-        match serde_json::from_slice::<Value>(&text.as_bytes()) {
+            let reply = http::get(&req);
+            let body = match &reply.body {
+                Some(b) => LuaValue::String(lua.create_string(b.as_bytes())?),
+                None => LuaValue::Nil,
+            };
+            Ok((body, reply.status, reply.age, reply.stamp))
+        })?,
+    )?;
+    t.set(
+        "download",
+        lua.create_function(|_, url: mlua::String| Ok(http::download(&lossy(&url)).map(|p| p.to_string_lossy().into_owned())))?,
+    )?;
+    t.set(
+        "json_decode",
+        lua.create_function(|lua, text: mlua::String| match serde_json::from_slice::<Value>(&text.as_bytes()) {
             Ok(value) => Ok((json_to_lua(lua, &value)?, LuaValue::Nil)),
             Err(e) => Ok((LuaValue::Nil, LuaValue::String(lua.create_string(e.to_string())?))),
-        }
-    })?)?;
+        })?,
+    )?;
     Ok(t)
 }
 
@@ -189,7 +233,10 @@ fn sys_table(lua: &Lua, info: &SysInfo) -> LuaResult<Table> {
     macro_rules! part {
         ($name:literal, $method:ident) => {{
             let info = info.clone();
-            t.set($name, lua.create_function(move |lua, _: mlua::MultiValue| json_to_lua(lua, &info.$method()))?)?;
+            t.set(
+                $name,
+                lua.create_function(move |lua, _: mlua::MultiValue| json_to_lua(lua, &info.$method()))?,
+            )?;
         }};
     }
     part!("cpu", cpu);
@@ -199,14 +246,20 @@ fn sys_table(lua: &Lua, info: &SysInfo) -> LuaResult<Table> {
     part!("battery", battery);
     part!("temps", temps);
     let i = info.clone();
-    t.set("disk", lua.create_function(move |lua, path: Option<mlua::String>| {
-        json_to_lua(lua, &i.disk(path.map(|p| lossy(&p)).filter(|p| !p.is_empty()).as_deref()))
-    })?)?;
+    t.set(
+        "disk",
+        lua.create_function(move |lua, path: Option<mlua::String>| {
+            json_to_lua(lua, &i.disk(path.map(|p| lossy(&p)).filter(|p| !p.is_empty()).as_deref()))
+        })?,
+    )?;
     let i = info.clone();
-    t.set("top", lua.create_function(move |lua, n: Option<f64>| {
-        let n = n.filter(|n| *n >= 1.0).unwrap_or(5.0) as usize;
-        json_to_lua(lua, &i.top(n))
-    })?)?;
+    t.set(
+        "top",
+        lua.create_function(move |lua, n: Option<f64>| {
+            let n = n.filter(|n| *n >= 1.0).unwrap_or(5.0) as usize;
+            json_to_lua(lua, &i.top(n))
+        })?,
+    )?;
     let i = info.clone();
     t.set("uptime", lua.create_function(move |_, _: mlua::MultiValue| Ok(i.uptime()))?)?;
     Ok(t)
@@ -236,7 +289,11 @@ pub fn quote(text: &str) -> String {
         return quote_windows(text);
     }
     let safe = !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || "@%+=:,./-_".contains(c));
-    if safe { text.to_string() } else { format!("'{}'", text.replace('\'', "'\"'\"'")) }
+    if safe {
+        text.to_string()
+    } else {
+        format!("'{}'", text.replace('\'', "'\"'\"'"))
+    }
 }
 
 fn quote_windows(text: &str) -> String {
@@ -269,7 +326,11 @@ fn quote_windows(text: &str) -> String {
 pub fn open_url(target: &str) {
     if cfg!(windows) {
         run_background("rundll32", &["url.dll,FileProtocolHandler".to_string(), target.to_string()], None);
-    } else if target.starts_with("http://") || target.starts_with("https://") || target.starts_with("mailto:") || std::path::Path::new(target).exists() {
+    } else if target.starts_with("http://")
+        || target.starts_with("https://")
+        || target.starts_with("mailto:")
+        || std::path::Path::new(target).exists()
+    {
         run_background("xdg-open", &[target.to_string()], None);
     } else {
         log(format!("cannot open {target}"));
@@ -317,8 +378,7 @@ mod tests {
         let lua = Lua::new();
         let v = json_to_lua(&lua, &serde_json::json!({"a": [10, 20], "n": null, "f": 1.5, "i": 3})).unwrap();
         lua.globals().set("v", v).unwrap();
-        let (a1, a2, n, f, i): (i64, i64, bool, f64, i64) =
-            lua.load("return v.a[1], v.a[2], v.n == nil, v.f, v.i").eval().unwrap();
+        let (a1, a2, n, f, i): (i64, i64, bool, f64, i64) = lua.load("return v.a[1], v.a[2], v.n == nil, v.f, v.i").eval().unwrap();
         assert_eq!((a1, a2, n, f, i), (10, 20, true, 1.5, 3));
         assert_eq!(lua.load("return math.type(v.i)").eval::<String>().unwrap(), "integer");
     }

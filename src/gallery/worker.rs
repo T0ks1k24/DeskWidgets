@@ -17,7 +17,12 @@ use crate::engine::render::{self, Options};
 use crate::service::ipc;
 
 pub enum Job {
-    Render { key: String, wtype: Box<WidgetType>, opts: Box<Options>, settings: Box<Settings> },
+    Render {
+        key: String,
+        wtype: Box<WidgetType>,
+        opts: Box<Options>,
+        settings: Box<Settings>,
+    },
     Fonts(String),
 }
 
@@ -59,7 +64,9 @@ pub fn spawn_renderer(ctx: egui::Context, font: String) -> Renderer {
                 }
                 order.sort_by_key(|k| if k == "preview" { 0 } else { 1 });
                 for key in order {
-                    let Some(Job::Render { wtype, opts, settings, .. }) = latest.remove(&key) else { continue };
+                    let Some(Job::Render { wtype, opts, settings, .. }) = latest.remove(&key) else {
+                        continue;
+                    };
                     match render::render_surface(&wtype, &opts, &settings, fonts.clone(), None) {
                         Ok(surface) => {
                             let pixmap = surface.borrow();
@@ -108,7 +115,13 @@ pub fn spawn_ipc(ctx: egui::Context) -> Ipc {
                 } else {
                     ipc::request(&call.command, call.args, Duration::from_secs(6)).map_err(|e| e.to_string())
                 };
-                if tx.send(IpcAnswer { command: call.command, result }).is_err() {
+                if tx
+                    .send(IpcAnswer {
+                        command: call.command,
+                        result,
+                    })
+                    .is_err()
+                {
                     return;
                 }
                 ctx.request_repaint();
@@ -119,7 +132,10 @@ pub fn spawn_ipc(ctx: egui::Context) -> Ipc {
 }
 
 fn not_started() -> String {
-    format!("The DeskWidgets service did not start (see {})", crate::core::paths::service_log().display())
+    format!(
+        "The DeskWidgets service did not start (see {})",
+        crate::core::paths::service_log().display()
+    )
 }
 
 /// Stops the running service and starts a fresh one. Takes a few seconds.

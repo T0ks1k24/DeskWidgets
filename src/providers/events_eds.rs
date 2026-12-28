@@ -30,7 +30,13 @@ pub fn available() -> bool {
 fn bus_name(conn: &Connection, prefix: &str) -> Option<String> {
     let mut names: Vec<String> = Vec::new();
     for method in ["ListNames", "ListActivatableNames"] {
-        if let Ok(reply) = conn.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), method, &()) {
+        if let Ok(reply) = conn.call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            method,
+            &(),
+        ) {
             if let Ok(list) = reply.body().deserialize::<Vec<String>>() {
                 names.extend(list);
             }
@@ -73,18 +79,32 @@ pub fn parse_source(uid: &str, data: &str) -> Option<CalendarSource> {
             _ => {}
         }
     }
-    (is_calendar && enabled && selected).then(|| CalendarSource { uid: uid.to_string(), name: clean(&name), color })
+    (is_calendar && enabled && selected).then(|| CalendarSource {
+        uid: uid.to_string(),
+        name: clean(&name),
+        color,
+    })
 }
 
 fn list_sources(conn: &Connection, bus: &str) -> Result<Vec<CalendarSource>, String> {
     let reply = conn
-        .call_method(Some(bus), SOURCE_MANAGER, Some("org.freedesktop.DBus.ObjectManager"), "GetManagedObjects", &())
+        .call_method(
+            Some(bus),
+            SOURCE_MANAGER,
+            Some("org.freedesktop.DBus.ObjectManager"),
+            "GetManagedObjects",
+            &(),
+        )
         .map_err(|e| e.to_string())?;
     let objects: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>> = reply.body().deserialize().map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for interfaces in objects.values() {
-        let Some(source) = interfaces.get("org.gnome.evolution.dataserver.Source") else { continue };
-        let (Some(ZValue::Str(uid)), Some(ZValue::Str(data))) = (source.get("UID").map(|v| &**v), source.get("Data").map(|v| &**v)) else { continue };
+        let Some(source) = interfaces.get("org.gnome.evolution.dataserver.Source") else {
+            continue;
+        };
+        let (Some(ZValue::Str(uid)), Some(ZValue::Str(data))) = (source.get("UID").map(|v| &**v), source.get("Data").map(|v| &**v)) else {
+            continue;
+        };
         if let Some(found) = parse_source(uid, data) {
             out.push(found);
         }
@@ -136,7 +156,11 @@ fn parse_events(ical: &str) -> Vec<Vec<Prop>> {
                         .filter_map(|p| p.split_once('='))
                         .map(|(k, v)| (k.to_uppercase(), v.trim_matches('"').to_string()))
                         .collect();
-                    props.push(Prop { name, params, value: value.to_string() });
+                    props.push(Prop {
+                        name,
+                        params,
+                        value: value.to_string(),
+                    });
                 }
             }
         }
@@ -284,7 +308,11 @@ pub fn occurrences(ical: &str, from: i64, to: i64) -> Vec<Occurrence> {
         let Some(when) = parse_when(start_prop) else { continue };
         let allday = matches!(when, When::Date(_));
         let start = epoch(&when);
-        let mut end = find(props, "DTEND").and_then(parse_when).map(|w| epoch(&w)).or_else(|| find(props, "DURATION").and_then(|p| parse_duration(&p.value)).map(|d| start + d)).unwrap_or(start);
+        let mut end = find(props, "DTEND")
+            .and_then(parse_when)
+            .map(|w| epoch(&w))
+            .or_else(|| find(props, "DURATION").and_then(|p| parse_duration(&p.value)).map(|d| start + d))
+            .unwrap_or(start);
         if end <= start {
             end = start + if allday { 86400 } else { 1800 };
         }
@@ -301,7 +329,12 @@ pub fn occurrences(ical: &str, from: i64, to: i64) -> Vec<Occurrence> {
                 for s in expand(props, &when, &rule.value, from - length, to) {
                     if !replaced.contains(&(uid.clone(), s)) {
                         // a day-long event in a zone other than ours keeps its length, not its end
-                        out.push(Occurrence { start: s, end: s + length, allday, title: title.clone() });
+                        out.push(Occurrence {
+                            start: s,
+                            end: s + length,
+                            allday,
+                            title: title.clone(),
+                        });
                     }
                 }
             }
@@ -334,7 +367,11 @@ fn expand(props: &[Prop], when: &When, rule: &str, from: i64, to: i64) -> Vec<i6
     let mut text = format!("{head}\nRRULE:{rule}");
     for ex in props.iter().filter(|p| p.name == "EXDATE") {
         for value in ex.value.split(',') {
-            let prop = Prop { name: "EXDATE".into(), params: ex.params.clone(), value: value.to_string() };
+            let prop = Prop {
+                name: "EXDATE".into(),
+                params: ex.params.clone(),
+                value: value.to_string(),
+            };
             let Some(w) = parse_when(&prop) else { continue };
             let line = match (&w, zone) {
                 (When::Zoned(n, tz), _) => format!("EXDATE;TZID={}:{}", tz.name(), stamp(n)),
@@ -357,7 +394,9 @@ fn expand(props: &[Prop], when: &When, rule: &str, from: i64, to: i64) -> Vec<i6
     };
     let after = Utc.timestamp_opt(from, 0).single().map(|t| t.with_timezone(&rrule::Tz::UTC));
     let before = Utc.timestamp_opt(to, 0).single().map(|t| t.with_timezone(&rrule::Tz::UTC));
-    let (Some(after), Some(before)) = (after, before) else { return Vec::new() };
+    let (Some(after), Some(before)) = (after, before) else {
+        return Vec::new();
+    };
     let result = set.after(after).before(before).all(500);
     result
         .dates
@@ -393,7 +432,10 @@ pub struct Events {
 
 impl Events {
     pub fn new() -> Events {
-        Events { snapshot: Snapshot::default(), poller: None }
+        Events {
+            snapshot: Snapshot::default(),
+            poller: None,
+        }
     }
 }
 
@@ -404,15 +446,31 @@ struct Opened {
 
 fn open_calendar(conn: &Connection, factory_bus: &str, uid: &str) -> Result<Opened, String> {
     let reply = conn
-        .call_method(Some(factory_bus), FACTORY, Some("org.gnome.evolution.dataserver.CalendarFactory"), "OpenCalendar", &(uid,))
+        .call_method(
+            Some(factory_bus),
+            FACTORY,
+            Some("org.gnome.evolution.dataserver.CalendarFactory"),
+            "OpenCalendar",
+            &(uid,),
+        )
         .map_err(|e| e.to_string())?;
     let (path, bus): (String, String) = reply.body().deserialize().map_err(|e| e.to_string())?;
-    let _ = conn.call_method(Some(bus.as_str()), path.as_str(), Some("org.gnome.evolution.dataserver.Calendar"), "Open", &());
+    let _ = conn.call_method(
+        Some(bus.as_str()),
+        path.as_str(),
+        Some("org.gnome.evolution.dataserver.Calendar"),
+        "Open",
+        &(),
+    );
     Ok(Opened { path, bus })
 }
 
 fn make_time(epoch: i64) -> String {
-    Utc.timestamp_opt(epoch, 0).single().unwrap_or_default().format("%Y%m%dT%H%M%SZ").to_string()
+    Utc.timestamp_opt(epoch, 0)
+        .single()
+        .unwrap_or_default()
+        .format("%Y%m%dT%H%M%SZ")
+        .to_string()
 }
 
 fn refresh(conn: &Connection, opened: &mut HashMap<String, Opened>, failed: &mut HashSet<String>) -> Result<Value, String> {
@@ -423,7 +481,11 @@ fn refresh(conn: &Connection, opened: &mut HashMap<String, Opened>, failed: &mut
     let now = Local::now();
     let midnight = local_epoch(&now.date_naive().and_hms_opt(0, 0, 0).unwrap());
     let end = midnight + DAYS * 86400;
-    let sexp = format!("(occur-in-time-range? (make-time \"{}\") (make-time \"{}\"))", make_time(midnight), make_time(end));
+    let sexp = format!(
+        "(occur-in-time-range? (make-time \"{}\") (make-time \"{}\"))",
+        make_time(midnight),
+        make_time(end)
+    );
     let mut found: Vec<(i64, i64, bool, String, String, String)> = Vec::new();
     for source in &sources {
         if !opened.contains_key(&source.uid) {
@@ -441,8 +503,17 @@ fn refresh(conn: &Connection, opened: &mut HashMap<String, Opened>, failed: &mut
             }
         }
         let o = &opened[&source.uid];
-        let reply = conn.call_method(Some(o.bus.as_str()), o.path.as_str(), Some("org.gnome.evolution.dataserver.Calendar"), "GetObjectList", &(sexp.as_str(),));
-        let components: Vec<String> = match reply.map_err(|e| e.to_string()).and_then(|m| m.body().deserialize().map_err(|e| e.to_string())) {
+        let reply = conn.call_method(
+            Some(o.bus.as_str()),
+            o.path.as_str(),
+            Some("org.gnome.evolution.dataserver.Calendar"),
+            "GetObjectList",
+            &(sexp.as_str(),),
+        );
+        let components: Vec<String> = match reply
+            .map_err(|e| e.to_string())
+            .and_then(|m| m.body().deserialize().map_err(|e| e.to_string()))
+        {
             Ok(list) => list,
             Err(e) => {
                 opened.remove(&source.uid); // reopen next time: the backend may have restarted
@@ -501,13 +572,21 @@ mod tests {
     use super::*;
 
     fn ts(s: &str) -> i64 {
-        Utc.from_utc_datetime(&NaiveDateTime::parse_from_str(s, "%Y%m%dT%H%M%S").unwrap()).timestamp()
+        Utc.from_utc_datetime(&NaiveDateTime::parse_from_str(s, "%Y%m%dT%H%M%S").unwrap())
+            .timestamp()
     }
 
     #[test]
     fn selected_calendar_sources_only() {
         let data = "[Data Source]\nDisplayName[de]=Persönlich\nDisplayName=Personal\nEnabled=true\n\n[Calendar]\nColor=#62a0ea\nSelected=true\nBackendName=local\n";
-        assert_eq!(parse_source("u1", data), Some(CalendarSource { uid: "u1".into(), name: "Personal".into(), color: "#62a0ea".into() }));
+        assert_eq!(
+            parse_source("u1", data),
+            Some(CalendarSource {
+                uid: "u1".into(),
+                name: "Personal".into(),
+                color: "#62a0ea".into()
+            })
+        );
         assert_eq!(parse_source("u2", &data.replace("Selected=true", "Selected=false")), None);
         assert_eq!(parse_source("u3", &data.replace("Enabled=true", "Enabled=false")), None);
         assert_eq!(parse_source("u4", "[Data Source]\nDisplayName=Mail\n[Mail Account]\n"), None);
@@ -524,7 +603,10 @@ mod tests {
         assert_eq!(found[0].end - found[0].start, 86400);
         let timed = "BEGIN:VEVENT\nDTSTART:20261102T100000Z\nDURATION:PT90M\nSUMMARY:Standup\nUID:b\nEND:VEVENT\n";
         let found = occurrences(timed, from, from + 8 * 86400);
-        assert_eq!((found[0].start, found[0].end - found[0].start, found[0].allday), (ts("20261102T100000"), 5400, false));
+        assert_eq!(
+            (found[0].start, found[0].end - found[0].start, found[0].allday),
+            (ts("20261102T100000"), 5400, false)
+        );
         assert!(occurrences(timed, from + 5 * 86400, from + 8 * 86400).is_empty());
     }
 

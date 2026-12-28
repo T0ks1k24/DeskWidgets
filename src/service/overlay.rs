@@ -44,7 +44,11 @@ impl Daemon {
         let monitor = screen.id.clone();
         match host.create_window("deskwidgets-grid", width, height, origin.0, origin.1, true) {
             Ok(win) => {
-                self.overlay = Overlay { window: Some(win), monitor, target: None };
+                self.overlay = Overlay {
+                    window: Some(win),
+                    monitor,
+                    target: None,
+                };
             }
             Err(e) => log(format!("cannot show the grid: {e}")),
         }
@@ -62,7 +66,10 @@ impl Daemon {
         let Some(win) = self.overlay.window else { return };
         let Some(inst) = self.layout.get(id) else { return };
         let size = inst.size.clone();
-        let spot = self.layout.grid_of(&monitor).free_near(col, row, &size, &self.layout.taken(&monitor, Some(id)));
+        let spot = self
+            .layout
+            .grid_of(&monitor)
+            .free_near(col, row, &size, &self.layout.taken(&monitor, Some(id)));
         if self.overlay.target == Some(spot) {
             return;
         }
@@ -93,19 +100,40 @@ impl Daemon {
                 if taken.contains(&(col, row)) && !target_cells.contains(&(col, row)) {
                     continue;
                 }
-                rounded(&mut cr, 1.0 + (col * grid.pitch) as f64, 1.0 + (row * grid.pitch) as f64, cell, cell, radius, CELL_FILL, &CELL_STROKES);
+                rounded(
+                    &mut cr,
+                    1.0 + (col * grid.pitch) as f64,
+                    1.0 + (row * grid.pitch) as f64,
+                    cell,
+                    cell,
+                    radius,
+                    CELL_FILL,
+                    &CELL_STROKES,
+                );
             }
         }
         if let Some((col, row)) = spot {
             let (w, h) = grid.card_px(size);
-            rounded(&mut cr, 1.0 + (col * grid.pitch) as f64, 1.0 + (row * grid.pitch) as f64, w as f64, h as f64, radius, TARGET_FILL, &TARGET_STROKES);
+            rounded(
+                &mut cr,
+                1.0 + (col * grid.pitch) as f64,
+                1.0 + (row * grid.pitch) as f64,
+                w as f64,
+                h as f64,
+                radius,
+                TARGET_FILL,
+                &TARGET_STROKES,
+            );
         }
         Some(surface)
     }
 }
 
 fn overlay_size(grid: &Grid) -> (u32, u32) {
-    ((grid.cols * grid.pitch - grid.gap + 2) as u32, (grid.rows * grid.pitch - grid.gap + 2) as u32)
+    (
+        (grid.cols * grid.pitch - grid.gap + 2) as u32,
+        (grid.rows * grid.pitch - grid.gap + 2) as u32,
+    )
 }
 
 fn rounded(cr: &mut Context, x: f64, y: f64, w: f64, h: f64, r: f64, fill: [f64; 4], strokes: &[([f64; 4], f64)]) {

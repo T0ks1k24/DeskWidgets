@@ -99,18 +99,40 @@ impl NullBackend {
     // what a user would do
     pub fn press(&mut self, win: WinId, x: i32, y: i32, button: Button) {
         let (wx, wy) = self.windows.get(&win).map(|w| (w.x, w.y)).unwrap_or((0, 0));
-        self.inject(Event::Button { win, button, pressed: true, x, y, root_x: wx + x, root_y: wy + y });
+        self.inject(Event::Button {
+            win,
+            button,
+            pressed: true,
+            x,
+            y,
+            root_x: wx + x,
+            root_y: wy + y,
+        });
     }
 
     pub fn release(&mut self, win: WinId, x: i32, y: i32, button: Button) {
         let (wx, wy) = self.windows.get(&win).map(|w| (w.x, w.y)).unwrap_or((0, 0));
-        self.inject(Event::Button { win, button, pressed: false, x, y, root_x: wx + x, root_y: wy + y });
+        self.inject(Event::Button {
+            win,
+            button,
+            pressed: false,
+            x,
+            y,
+            root_x: wx + x,
+            root_y: wy + y,
+        });
     }
 
     /// The pointer at root position (rx, ry) while over `win`.
     pub fn motion_root(&mut self, win: WinId, rx: i32, ry: i32) {
         let (wx, wy) = self.windows.get(&win).map(|w| (w.x, w.y)).unwrap_or((0, 0));
-        self.inject(Event::Motion { win, x: rx - wx, y: ry - wy, root_x: rx, root_y: ry });
+        self.inject(Event::Motion {
+            win,
+            x: rx - wx,
+            y: ry - wy,
+            root_x: rx,
+            root_y: ry,
+        });
     }
 
     /// The window manager moved the window (Super+drag).
@@ -139,7 +161,17 @@ impl Host for NullBackend {
         self.next_win += 1;
         self.windows.insert(
             id,
-            NullWindow { title: title.to_string(), width, height, x, y, click_through, presented: 0, last: None, closed: false },
+            NullWindow {
+                title: title.to_string(),
+                width,
+                height,
+                x,
+                y,
+                click_through,
+                presented: 0,
+                last: None,
+                closed: false,
+            },
         );
         Ok(id)
     }
@@ -183,7 +215,15 @@ impl Host for NullBackend {
             return self.monitor_list.clone();
         }
         let (width, height) = self.screen;
-        vec![Monitor { id: "screen".into(), x: 0, y: 0, width, height, primary: true, scale: self.scale }]
+        vec![Monitor {
+            id: "screen".into(),
+            x: 0,
+            y: 0,
+            width,
+            height,
+            primary: true,
+            scale: self.scale,
+        }]
     }
 
     fn create_tray(&mut self, _tooltip: &str, _icon: &Path, items: Vec<Option<String>>) -> bool {

@@ -170,9 +170,18 @@ pub fn spawn_detached(mut command: std::process::Command, error_log: Option<&std
     let errors = error_log.and_then(|path| {
         path.parent().map(std::fs::create_dir_all);
         let full = std::fs::metadata(path).map(|m| m.len() > CHILD_LOG_LIMIT).unwrap_or(false);
-        std::fs::OpenOptions::new().create(true).append(!full).write(true).truncate(full).open(path).ok()
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(!full)
+            .write(true)
+            .truncate(full)
+            .open(path)
+            .ok()
     });
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(errors.map(Stdio::from).unwrap_or_else(Stdio::null));
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(errors.map(Stdio::from).unwrap_or_else(Stdio::null));
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;

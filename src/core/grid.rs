@@ -28,7 +28,11 @@ fn round(value: f64) -> i32 {
     let floor = value.floor();
     let diff = value - floor;
     if (diff - 0.5).abs() < 1e-12 {
-        if (floor as i64) % 2 == 0 { floor as i32 } else { floor as i32 + 1 }
+        if (floor as i64) % 2 == 0 {
+            floor as i32
+        } else {
+            floor as i32 + 1
+        }
     } else {
         value.round() as i32
     }
@@ -46,7 +50,17 @@ impl Grid {
         let cols = ((screen_w - 2 * side + gap).div_euclid(pitch)).max(2);
         let rows = ((screen_h - top - bottom + gap).div_euclid(pitch)).max(2);
         let x0 = (screen_w - (cols * pitch - gap)).div_euclid(2);
-        Grid { scale, cell, gap, margin, pitch, cols, rows, x0, y0: top }
+        Grid {
+            scale,
+            cell,
+            gap,
+            margin,
+            pitch,
+            cols,
+            rows,
+            x0,
+            y0: top,
+        }
     }
 
     /// A grid from the user's settings for a screen of this size (scale/gap/margins as stored).

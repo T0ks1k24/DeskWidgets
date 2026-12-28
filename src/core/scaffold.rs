@@ -45,7 +45,11 @@ return W
 
 /// Errors with `AlreadyExists` when the folder is taken.
 pub fn create(widget_id: &str, name: Option<&str>) -> std::io::Result<PathBuf> {
-    let mut id: String = widget_id.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '\u{0}' }).collect();
+    let mut id: String = widget_id
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '\u{0}' })
+        .collect();
     // runs of anything else become one underscore
     let mut collapsed = String::new();
     let mut last_sep = false;
@@ -84,7 +88,9 @@ pub fn create(widget_id: &str, name: Option<&str>) -> std::io::Result<PathBuf> {
     fs::write(folder.join("widget.json"), serde_json::to_string_pretty(&manifest).unwrap() + "\n")?;
     fs::write(
         folder.join("widget.lua"),
-        LUA.replace("{widget_id}", &widget_id).replace("{lua_name}", &lua_string(&name)).replace("{builtin}", &paths::builtin_widgets().display().to_string()),
+        LUA.replace("{widget_id}", &widget_id)
+            .replace("{lua_name}", &lua_string(&name))
+            .replace("{builtin}", &paths::builtin_widgets().display().to_string()),
     )?;
     Ok(folder)
 }
@@ -94,7 +100,10 @@ fn title_case(id: &str) -> String {
         .filter(|w| !w.is_empty())
         .map(|w| {
             let mut chars = w.chars();
-            chars.next().map(|f| f.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+            chars
+                .next()
+                .map(|f| f.to_uppercase().collect::<String>() + chars.as_str())
+                .unwrap_or_default()
         })
         .collect::<Vec<_>>()
         .join(" ")

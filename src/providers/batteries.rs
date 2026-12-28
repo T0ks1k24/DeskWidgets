@@ -46,7 +46,10 @@ pub struct Batteries {
 
 impl Batteries {
     pub fn new() -> Batteries {
-        Batteries { snapshot: Snapshot::default(), poller: None }
+        Batteries {
+            snapshot: Snapshot::default(),
+            poller: None,
+        }
     }
 }
 
@@ -78,7 +81,10 @@ impl Provider for Batteries {
                     _ => {
                         if let Some((old, at)) = last_hid.get(&dev.node) {
                             if t - at < HID_SLEEP_GRACE {
-                                reading = Some(hid_mice::Reading { online: false, ..old.clone() });
+                                reading = Some(hid_mice::Reading {
+                                    online: false,
+                                    ..old.clone()
+                                });
                             }
                         }
                     }

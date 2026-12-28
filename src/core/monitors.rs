@@ -65,7 +65,15 @@ mod tests {
     use super::*;
 
     fn monitor(id: &str, x: i32, primary: bool) -> Monitor {
-        Monitor { id: id.into(), x, y: 0, width: 1000, height: 800, primary, scale: 1.0 }
+        Monitor {
+            id: id.into(),
+            x,
+            y: 0,
+            width: 1000,
+            height: 800,
+            primary,
+            scale: 1.0,
+        }
     }
 
     #[test]

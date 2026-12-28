@@ -25,7 +25,8 @@ use windows::Win32::Graphics::Gdi::{ClientToScreen, AC_SRC_ALPHA, AC_SRC_OVER, B
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetCapture, GetDoubleClickTime, RegisterHotKey, ReleaseCapture, SetCapture, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
+    GetCapture, GetDoubleClickTime, RegisterHotKey, ReleaseCapture, SetCapture, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
+    MOD_WIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetSystemMetrics, GetWindowRect, LoadCursorW, MsgWaitForMultipleObjects,
@@ -33,8 +34,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     UpdateLayeredWindow, HWND_BOTTOM, IDC_ARROW, MA_NOACTIVATE, MSG, PM_REMOVE, QS_ALLINPUT, SM_CXSMICON, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SWP_NOZORDER, SW_SHOWNOACTIVATE, ULW_ALPHA, WINDOWPOS, WM_APP, WM_CAPTURECHANGED, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION,
     WM_ERASEBKGND, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOVE, WM_NCDESTROY,
-    WM_QUERYENDSESSION, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WNDCLASSEXW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
+    WM_QUERYENDSESSION, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 mod dib;
@@ -145,7 +146,15 @@ fn button_event(state: &WinState, button: Button, pressed: bool, x: i32, y: i32)
         }
     }
     let (rx, ry) = root_point(state.hwnd, x, y);
-    push(Event::Button { win: state.id, button, pressed, x, y, root_x: rx, root_y: ry });
+    push(Event::Button {
+        win: state.id,
+        button,
+        pressed,
+        x,
+        y,
+        root_x: rx,
+        root_y: ry,
+    });
 }
 
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -191,7 +200,13 @@ fn widget_message(state: &Rc<WinState>, msg: u32, wparam: WPARAM, lparam: LPARAM
             let (x, y) = lparam_point(lparam);
             state.last.set((x, y));
             let (rx, ry) = root_point(state.hwnd, x, y);
-            push(Event::Motion { win: state.id, x, y, root_x: rx, root_y: ry });
+            push(Event::Motion {
+                win: state.id,
+                x,
+                y,
+                root_x: rx,
+                root_y: ry,
+            });
             Some(LRESULT(0))
         }
         WM_WINDOWPOSCHANGING => {
@@ -211,7 +226,15 @@ fn widget_message(state: &Rc<WinState>, msg: u32, wparam: WPARAM, lparam: LPARAM
             let (x, y) = state.last.get();
             for button in held {
                 let (rx, ry) = root_point(state.hwnd, x, y);
-                push(Event::Button { win: state.id, button, pressed: false, x, y, root_x: rx, root_y: ry });
+                push(Event::Button {
+                    win: state.id,
+                    button,
+                    pressed: false,
+                    x,
+                    y,
+                    root_x: rx,
+                    root_y: ry,
+                });
             }
             Some(LRESULT(0))
         }
@@ -455,11 +478,26 @@ impl Host for Win32Backend {
         let dib = dib.as_ref().unwrap();
         let size = SIZE { cx: w as i32, cy: h as i32 };
         let origin = POINT { x: 0, y: 0 };
-        let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
         state.own_moves.set(state.own_moves.get() + 1);
         unsafe {
             // no destination point: the window stays where it is, only its size follows the surface
-            let result = UpdateLayeredWindow(state.hwnd, None, None, Some(&size), Some(dib.dc), Some(&origin), COLORREF(0), Some(&blend), ULW_ALPHA);
+            let result = UpdateLayeredWindow(
+                state.hwnd,
+                None,
+                None,
+                Some(&size),
+                Some(dib.dc),
+                Some(&origin),
+                COLORREF(0),
+                Some(&blend),
+                ULW_ALPHA,
+            );
             match result {
                 Ok(()) => {
                     if !state.shown.replace(true) {
@@ -519,7 +557,14 @@ impl Host for Win32Backend {
     fn create_tray(&mut self, tooltip: &str, icon: &Path, items: Vec<Option<String>>) -> bool {
         let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as u32;
         let (icon, owns_icon) = load_icon(icon, size);
-        let tray = Tray { icon, owns_icon, tip: tooltip.chars().take(127).collect(), items, skip_release: false, menu_open: false };
+        let tray = Tray {
+            icon,
+            owns_icon,
+            tip: tooltip.chars().take(127).collect(),
+            items,
+            skip_release: false,
+            menu_open: false,
+        };
         tray.add(self.control);
         TRAY.with(|t| *t.borrow_mut() = Some(tray));
         true
@@ -528,7 +573,11 @@ impl Host for Win32Backend {
     fn tray_notify(&mut self, title: &str, body: &str) -> bool {
         TRAY.with(|t| match t.borrow().as_ref() {
             Some(tray) => {
-                tray.notify(self.control, &title.chars().take(63).collect::<String>(), &body.chars().take(255).collect::<String>());
+                tray.notify(
+                    self.control,
+                    &title.chars().take(63).collect::<String>(),
+                    &body.chars().take(255).collect::<String>(),
+                );
                 true
             }
             None => false,
@@ -685,7 +734,10 @@ mod tests {
     #[test]
     fn mouse_coordinates_are_signed_16_bit_halves() {
         assert_eq!(lparam_point(LPARAM(((20u32 << 16) | 10u32) as isize)), (10, 20));
-        assert_eq!(lparam_point(LPARAM((((-5i16 as u16 as u32) << 16) | (-3i16 as u16 as u32)) as isize)), (-3, -5));
+        assert_eq!(
+            lparam_point(LPARAM((((-5i16 as u16 as u32) << 16) | (-3i16 as u16 as u32)) as isize)),
+            (-3, -5)
+        );
     }
 
     #[test]

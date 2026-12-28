@@ -5,7 +5,9 @@ use std::path::Path;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
-use windows::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW};
+use windows::Win32::UI::Shell::{
+    Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, DestroyIcon, DestroyMenu, GetCursorPos, LoadIconW, LoadImageW, PostMessageW,
     SetForegroundWindow, TrackPopupMenu, HICON, ICONINFO, IDI_APPLICATION, IMAGE_ICON, LR_LOADFROMFILE, MF_SEPARATOR, MF_STRING, TPM_NONOTIFY,
@@ -77,7 +79,12 @@ pub(super) fn tray_event(hwnd: HWND, code: u32) {
             show_menu(hwnd);
         }
         WM_LBUTTONUP => {
-            let skip = TRAY.with(|t| t.borrow_mut().as_mut().map(|tray| std::mem::replace(&mut tray.skip_release, false)).unwrap_or(false));
+            let skip = TRAY.with(|t| {
+                t.borrow_mut()
+                    .as_mut()
+                    .map(|tray| std::mem::replace(&mut tray.skip_release, false))
+                    .unwrap_or(false)
+            });
             if !skip {
                 // the loop opens the menu once the double-click time has passed without a second click
                 TRAY_CLICK.with(|c| c.set(true));
@@ -129,7 +136,15 @@ pub(super) fn show_menu(hwnd: HWND) {
             // without this the menu does not close when the user clicks elsewhere; the WM_NULL afterwards
             // lets the owner's thread leave the menu state
             let _ = SetForegroundWindow(hwnd);
-            let command = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, point.x, point.y, Some(0), hwnd, None);
+            let command = TrackPopupMenu(
+                menu,
+                TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
+                point.x,
+                point.y,
+                Some(0),
+                hwnd,
+                None,
+            );
             let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
             let _ = DestroyMenu(menu);
             chosen = command.0 as usize;
@@ -160,7 +175,13 @@ pub(super) fn load_icon(path: &Path, size: u32) -> (HICON, bool) {
                 // an all-zero 1 bpp mask: the alpha of the colour bitmap decides what is visible
                 let zeros = vec![0u8; (w.div_ceil(16) * 2 * h) as usize];
                 let mask = CreateBitmap(w as i32, h as i32, 1, 1, Some(zeros.as_ptr() as *const c_void));
-                let info = ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: dib.bitmap };
+                let info = ICONINFO {
+                    fIcon: true.into(),
+                    xHotspot: 0,
+                    yHotspot: 0,
+                    hbmMask: mask,
+                    hbmColor: dib.bitmap,
+                };
                 let icon = CreateIconIndirect(&info);
                 let _ = DeleteObject(mask.into());
                 if let Ok(icon) = icon {
@@ -170,7 +191,14 @@ pub(super) fn load_icon(path: &Path, size: u32) -> (HICON, bool) {
         }
     }
     unsafe {
-        if let Ok(icon) = LoadImageW(None, PCWSTR(wide(&path.to_string_lossy()).as_ptr()), IMAGE_ICON, size as i32, size as i32, LR_LOADFROMFILE) {
+        if let Ok(icon) = LoadImageW(
+            None,
+            PCWSTR(wide(&path.to_string_lossy()).as_ptr()),
+            IMAGE_ICON,
+            size as i32,
+            size as i32,
+            LR_LOADFROMFILE,
+        ) {
             if !icon.is_invalid() {
                 return (HICON(icon.0), true);
             }

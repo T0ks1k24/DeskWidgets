@@ -10,20 +10,20 @@ pub const SCALE_MAX: f64 = 1.2;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
-    pub language: String,        // auto | uk | en
-    pub scale: f64,              // size of every widget, 0.5-1.2; the grid follows (a cell is a small card)
-    pub gap: i32,                // px between widgets
-    pub margin_top: i32,         // first grid row starts below the top bar
-    pub margin_bottom: i32,      // keep free for a dock or the taskbar
+    pub language: String,   // auto | uk | en
+    pub scale: f64,         // size of every widget, 0.5-1.2; the grid follows (a cell is a small card)
+    pub gap: i32,           // px between widgets
+    pub margin_top: i32,    // first grid row starts below the top bar
+    pub margin_bottom: i32, // keep free for a dock or the taskbar
     pub margin_side: i32,
-    pub monitors: Vec<String>,   // ids of the monitors that show widgets; empty = the primary one
-    pub font: String,            // text font family; auto = the system's UI font
-    pub default_style: String,   // style for new widgets, auto = the widget's own
+    pub monitors: Vec<String>, // ids of the monitors that show widgets; empty = the primary one
+    pub font: String,          // text font family; auto = the system's UI font
+    pub default_style: String, // style for new widgets, auto = the widget's own
     pub default_accent: String,
     pub autostart: bool,
-    pub hotkey: bool,            // Super+Alt+W (Ctrl+Alt+W on Windows) opens the gallery
-    pub show_grid: bool,         // draw the grid while a widget is being dragged
-    pub lock: bool,              // widgets cannot be dragged
+    pub hotkey: bool,    // Super+Alt+W (Ctrl+Alt+W on Windows) opens the gallery
+    pub show_grid: bool, // draw the grid while a widget is being dragged
+    pub lock: bool,      // widgets cannot be dragged
     /// keys this version does not know (`_setup_done` ...) are kept as they are
     pub extra: Map<String, Value>,
 }

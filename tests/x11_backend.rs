@@ -31,7 +31,16 @@ fn xvfb() -> Option<Server> {
     let number = 300 + (std::process::id() % 400) + NEXT.fetch_add(1, Ordering::SeqCst);
     let display = format!(":{number}");
     let child = Command::new("Xvfb")
-        .args([display.as_str(), "-screen", "0", "1280x800x24+32", "-nolisten", "tcp", "+extension", "RANDR"])
+        .args([
+            display.as_str(),
+            "-screen",
+            "0",
+            "1280x800x24+32",
+            "-nolisten",
+            "tcp",
+            "+extension",
+            "RANDR",
+        ])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -98,7 +107,11 @@ fn a_presented_frame_shows_up_in_a_transparent_window_at_the_right_place() {
 
     let (conn, _) = RustConnection::connect(Some(&server.display)).unwrap();
     let read = |conn: &RustConnection| {
-        let reply = conn.get_image(ImageFormat::Z_PIXMAP, win as u32, 5, 5, 1, 1, !0).unwrap().reply().unwrap();
+        let reply = conn
+            .get_image(ImageFormat::Z_PIXMAP, win as u32, 5, 5, 1, 1, !0)
+            .unwrap()
+            .reply()
+            .unwrap();
         (reply.depth, reply.data)
     };
     let (depth, data) = read(&conn);
@@ -156,21 +169,62 @@ fn mouse_events_reach_the_app_with_window_and_root_coordinates() {
         conn.flush().unwrap();
         std::thread::sleep(Duration::from_millis(300));
     });
-    let mut probe = Probe { quit_after: Some(Instant::now() + Duration::from_secs(3)), ..Probe::default() };
-    probe.quit_on = Some(|events| events.iter().filter(|e| matches!(e, Event::Button { pressed: false, button: Button::Right, .. })).count() >= 1);
+    let mut probe = Probe {
+        quit_after: Some(Instant::now() + Duration::from_secs(3)),
+        ..Probe::default()
+    };
+    probe.quit_on = Some(|events| {
+        events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Event::Button {
+                        pressed: false,
+                        button: Button::Right,
+                        ..
+                    }
+                )
+            })
+            .count()
+            >= 1
+    });
     backend.run(&mut probe);
     driver.join().unwrap();
-    let buttons: Vec<_> = probe.events.iter().filter_map(|e| match e {
-        Event::Button { button, pressed, x, y, root_x, root_y, .. } => Some((*button, *pressed, *x, *y, *root_x, *root_y)),
-        _ => None,
-    }).collect();
+    let buttons: Vec<_> = probe
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Button {
+                button,
+                pressed,
+                x,
+                y,
+                root_x,
+                root_y,
+                ..
+            } => Some((*button, *pressed, *x, *y, *root_x, *root_y)),
+            _ => None,
+        })
+        .collect();
     assert_eq!(buttons[0], (Button::Left, true, 40, 30, 340, 230));
     assert_eq!(buttons[1].0, Button::Left);
     assert!(!buttons[1].1);
     assert_eq!((buttons[1].4, buttons[1].5), (360, 250));
     assert_eq!(buttons.iter().filter(|b| b.0 == Button::Right).count(), 2);
     assert_eq!(buttons.len(), 4, "the wheel is not a button: {buttons:?}");
-    assert!(probe.events.iter().any(|e| matches!(e, Event::Motion { root_x: 360, root_y: 250, .. })), "{:?}", probe.events);
+    assert!(
+        probe.events.iter().any(|e| matches!(
+            e,
+            Event::Motion {
+                root_x: 360,
+                root_y: 250,
+                ..
+            }
+        )),
+        "{:?}",
+        probe.events
+    );
 }
 
 #[test]
@@ -188,7 +242,10 @@ fn timers_and_wakeups_run_on_the_loop() {
         waker.wake();
         waker.wake();
     });
-    let mut probe = Probe { quit_after: Some(Instant::now() + Duration::from_secs(5)), ..Probe::default() };
+    let mut probe = Probe {
+        quit_after: Some(Instant::now() + Duration::from_secs(5)),
+        ..Probe::default()
+    };
     probe.quit_on = Some(|events| events.contains(&Event::Wake));
     let started = Instant::now();
     backend.run(&mut probe);
@@ -222,7 +279,10 @@ fn a_click_through_window_lets_the_pointer_reach_what_is_below() {
         conn.flush().unwrap();
         std::thread::sleep(Duration::from_millis(300));
     });
-    let mut probe = Probe { quit_after: Some(Instant::now() + Duration::from_secs(3)), ..Probe::default() };
+    let mut probe = Probe {
+        quit_after: Some(Instant::now() + Duration::from_secs(3)),
+        ..Probe::default()
+    };
     probe.quit_on = Some(|events| events.iter().any(|e| matches!(e, Event::Button { pressed: false, .. })));
     backend.run(&mut probe);
     driver.join().unwrap();

@@ -15,15 +15,15 @@ use std::time::{Duration, Instant};
 
 use tiny_skia::Pixmap;
 use x11rb::connection::{Connection, RequestConnection};
-use x11rb::wrapper::ConnectionExt as _;
 use x11rb::protocol::randr::{self, ConnectionExt as _, NotifyMask};
 use x11rb::protocol::shape::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{
-    self, AtomEnum, ChangeWindowAttributesAux, ColormapAlloc, ConfigureWindowAux, ConnectionExt as _, CreateGCAux, CreateWindowAux,
-    EventMask, ImageFormat, ImageOrder, PropMode, VisualClass, Visualid, WindowClass,
+    self, AtomEnum, ChangeWindowAttributesAux, ColormapAlloc, ConfigureWindowAux, ConnectionExt as _, CreateGCAux, CreateWindowAux, EventMask,
+    ImageFormat, ImageOrder, PropMode, VisualClass, Visualid, WindowClass,
 };
 use x11rb::protocol::Event as XEvent;
 use x11rb::rust_connection::RustConnection;
+use x11rb::wrapper::ConnectionExt as _;
 
 mod monitors;
 pub use monitors::parse_xft_dpi;
@@ -51,7 +51,9 @@ pub fn keep_below() -> bool {
     }
     let wayland = std::env::var("XDG_SESSION_TYPE").map(|v| v.to_lowercase() == "wayland").unwrap_or(false)
         || std::env::var_os("WAYLAND_DISPLAY").map(|v| !v.is_empty()).unwrap_or(false);
-    let gnome = std::env::var("XDG_CURRENT_DESKTOP").map(|v| v.to_uppercase().contains("GNOME")).unwrap_or(false);
+    let gnome = std::env::var("XDG_CURRENT_DESKTOP")
+        .map(|v| v.to_uppercase().contains("GNOME"))
+        .unwrap_or(false);
     !(wayland && gnome)
 }
 
@@ -164,7 +166,10 @@ impl X11Backend {
         // screen size changes show up as ConfigureNotify on the root; DPI changes as its RESOURCE_MANAGER property
         backend
             .conn
-            .change_window_attributes(root, &ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE))
+            .change_window_attributes(
+                root,
+                &ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE),
+            )
             .map_err(x_err("select root events"))?;
         backend.init_randr();
         backend.screen_state = backend.monitors();
@@ -174,7 +179,9 @@ impl X11Backend {
 
     /// XRandR (optional) tells us about monitor changes and which monitor is the primary one.
     fn init_randr(&mut self) {
-        let Ok(Some(_)) = self.conn.extension_information(randr::X11_EXTENSION_NAME) else { return };
+        let Ok(Some(_)) = self.conn.extension_information(randr::X11_EXTENSION_NAME) else {
+            return;
+        };
         let Ok(cookie) = self.conn.randr_query_version(1, 5) else { return };
         let Ok(version) = cookie.reply() else { return };
         let mask = NotifyMask::SCREEN_CHANGE | NotifyMask::CRTC_CHANGE | NotifyMask::OUTPUT_CHANGE;
@@ -202,7 +209,9 @@ impl X11Backend {
             self.shape_ok = Some(ok);
         }
         if self.shape_ok == Some(true) {
-            let _ = self.conn.shape_rectangles(shape::SO::SET, shape::SK::INPUT, xproto::ClipOrdering::UNSORTED, window, 0, 0, &[]);
+            let _ = self
+                .conn
+                .shape_rectangles(shape::SO::SET, shape::SK::INPUT, xproto::ClipOrdering::UNSORTED, window, 0, 0, &[]);
         }
     }
 
@@ -215,7 +224,9 @@ impl X11Backend {
         let flags = 1 | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 9);
         let (x, y) = w.wanted;
         let (wd, ht) = (w.width, w.height);
-        [flags, x as u32, y as u32, wd, ht, wd, ht, wd, ht, 0, 0, 0, 0, 0, 0, 0, 0, 10 /* StaticGravity */]
+        [
+            flags, x as u32, y as u32, wd, ht, wd, ht, wd, ht, 0, 0, 0, 0, 0, 0, 0, 0, 10, /* StaticGravity */
+        ]
     }
 
     fn set_size_hints(&self, id: u32) {
@@ -237,8 +248,8 @@ impl X11Backend {
         self.set_size_hints(id);
         self.set_property32(id, a.wm_protocols, AtomEnum::ATOM, &[a.wm_delete_window]);
         self.set_property32(id, a.motif_wm_hints, a.motif_wm_hints, &[2, 0, 0, 0, 0]); // MWM_HINTS_DECORATIONS, none
-        // NORMAL rather than UTILITY or DESKTOP: window managers keep moving such windows on Super+drag,
-        // and `skip_taskbar` already keeps them out of the alt-tab list
+                                                                                       // NORMAL rather than UTILITY or DESKTOP: window managers keep moving such windows on Super+drag,
+                                                                                       // and `skip_taskbar` already keeps them out of the alt-tab list
         self.set_property32(id, a.window_type, AtomEnum::ATOM, &[a.window_type_normal]);
         let mut states = vec![a.state_sticky, a.state_skip_taskbar, a.state_skip_pager];
         if self.keep_below {
@@ -262,7 +273,18 @@ impl X11Backend {
         while y < w.height as usize {
             let rows = rows_per_request.min(w.height as usize - y);
             let data = &w.frame[y * row..(y + rows) * row];
-            let _ = self.conn.put_image(ImageFormat::Z_PIXMAP, id, w.gc, w.width as u16, rows as u16, 0, y as i16, 0, self.depth, data);
+            let _ = self.conn.put_image(
+                ImageFormat::Z_PIXMAP,
+                id,
+                w.gc,
+                w.width as u16,
+                rows as u16,
+                0,
+                y as i16,
+                0,
+                self.depth,
+                data,
+            );
             y += rows;
         }
     }
@@ -376,7 +398,8 @@ impl X11Backend {
                 }
             }
             XEvent::ClientMessage(m) => {
-                if self.windows.contains_key(&m.window) && m.type_ == self.atoms.wm_protocols && m.data.as_data32()[0] == self.atoms.wm_delete_window {
+                if self.windows.contains_key(&m.window) && m.type_ == self.atoms.wm_protocols && m.data.as_data32()[0] == self.atoms.wm_delete_window
+                {
                     self.release(m.window, true);
                     self.out.push_back(Event::Closed { win: m.window as u64 });
                 }
@@ -399,7 +422,13 @@ impl X11Backend {
 
     fn flush_motion(&mut self) {
         if let Some((win, x, y, rx, ry)) = self.motion.take() {
-            self.out.push_back(Event::Motion { win: win as u64, x, y, root_x: rx, root_y: ry });
+            self.out.push_back(Event::Motion {
+                win: win as u64,
+                x,
+                y,
+                root_x: rx,
+                root_y: ry,
+            });
         }
     }
 
@@ -425,7 +454,11 @@ impl X11Backend {
         let changed = position != w.known;
         w.known = position;
         if changed && !own {
-            self.out.push_back(Event::Moved { win: id as u64, x: position.0, y: position.1 });
+            self.out.push_back(Event::Moved {
+                win: id as u64,
+                x: position.0,
+                y: position.1,
+            });
         }
     }
 
@@ -470,12 +503,30 @@ fn argb_visual(screen: &xproto::Screen) -> Option<Visualid> {
 
 fn intern_atoms(conn: &RustConnection) -> Result<Atoms, String> {
     let names = [
-        "WM_PROTOCOLS", "WM_DELETE_WINDOW", "UTF8_STRING", "RESOURCE_MANAGER", "_MOTIF_WM_HINTS", "_NET_WM_NAME",
-        "_NET_WM_PID", "_NET_WM_USER_TIME", "_NET_WM_DESKTOP", "_NET_WM_STATE", "_NET_WM_STATE_BELOW",
-        "_NET_WM_STATE_STICKY", "_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER", "_NET_WM_WINDOW_TYPE",
-        "_NET_WM_WINDOW_TYPE_NORMAL", "WM_HINTS", "WM_SIZE_HINTS",
+        "WM_PROTOCOLS",
+        "WM_DELETE_WINDOW",
+        "UTF8_STRING",
+        "RESOURCE_MANAGER",
+        "_MOTIF_WM_HINTS",
+        "_NET_WM_NAME",
+        "_NET_WM_PID",
+        "_NET_WM_USER_TIME",
+        "_NET_WM_DESKTOP",
+        "_NET_WM_STATE",
+        "_NET_WM_STATE_BELOW",
+        "_NET_WM_STATE_STICKY",
+        "_NET_WM_STATE_SKIP_TASKBAR",
+        "_NET_WM_STATE_SKIP_PAGER",
+        "_NET_WM_WINDOW_TYPE",
+        "_NET_WM_WINDOW_TYPE_NORMAL",
+        "WM_HINTS",
+        "WM_SIZE_HINTS",
     ];
-    let cookies: Vec<_> = names.iter().map(|n| conn.intern_atom(false, n.as_bytes())).collect::<Result<_, _>>().map_err(x_err("intern atoms"))?;
+    let cookies: Vec<_> = names
+        .iter()
+        .map(|n| conn.intern_atom(false, n.as_bytes()))
+        .collect::<Result<_, _>>()
+        .map_err(x_err("intern atoms"))?;
     let mut ids = Vec::new();
     for cookie in cookies {
         ids.push(cookie.reply().map_err(x_err("intern atoms"))?.atom);
@@ -508,12 +559,34 @@ impl Host for X11Backend {
         let conn = &self.conn;
         let id = conn.generate_id().map_err(x_err("create window"))?;
         let colormap = conn.generate_id().map_err(x_err("create window"))?;
-        conn.create_colormap(ColormapAlloc::NONE, colormap, self.root, self.visual).map_err(x_err("create colormap"))?;
-        let events = EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION | EventMask::BUTTON_MOTION | EventMask::EXPOSURE | EventMask::STRUCTURE_NOTIFY;
+        conn.create_colormap(ColormapAlloc::NONE, colormap, self.root, self.visual)
+            .map_err(x_err("create colormap"))?;
+        let events = EventMask::BUTTON_PRESS
+            | EventMask::BUTTON_RELEASE
+            | EventMask::POINTER_MOTION
+            | EventMask::BUTTON_MOTION
+            | EventMask::EXPOSURE
+            | EventMask::STRUCTURE_NOTIFY;
         // no background pixmap: the server must not clear the window before an Expose repaint (flicker)
-        let aux = CreateWindowAux::new().background_pixmap(0).border_pixel(0).event_mask(events).colormap(colormap);
-        conn.create_window(self.depth, id, self.root, x as i16, y as i16, width as u16, height as u16, 0, WindowClass::INPUT_OUTPUT, self.visual, &aux)
-            .map_err(x_err("create window"))?;
+        let aux = CreateWindowAux::new()
+            .background_pixmap(0)
+            .border_pixel(0)
+            .event_mask(events)
+            .colormap(colormap);
+        conn.create_window(
+            self.depth,
+            id,
+            self.root,
+            x as i16,
+            y as i16,
+            width as u16,
+            height as u16,
+            0,
+            WindowClass::INPUT_OUTPUT,
+            self.visual,
+            &aux,
+        )
+        .map_err(x_err("create window"))?;
         let gc = conn.generate_id().map_err(x_err("create window"))?;
         conn.create_gc(gc, id, &CreateGCAux::new()).map_err(x_err("create gc"))?;
         self.windows.insert(
@@ -660,8 +733,16 @@ impl Backend for X11Backend {
                 Some(d) => (d.as_micros().div_ceil(1000)).min(i32::MAX as u128) as i32,
             };
             let mut fds = [
-                libc::pollfd { fd: x_fd, events: libc::POLLIN, revents: 0 },
-                libc::pollfd { fd: wake_fd, events: libc::POLLIN, revents: 0 },
+                libc::pollfd {
+                    fd: x_fd,
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
+                libc::pollfd {
+                    fd: wake_fd,
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
             ];
             unsafe { libc::poll(fds.as_mut_ptr(), 2, timeout_ms) };
             if fds[1].revents != 0 {

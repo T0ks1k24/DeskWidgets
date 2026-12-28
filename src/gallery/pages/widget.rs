@@ -27,39 +27,49 @@ impl Gallery {
             let tile_height = (px.1 as f32 * cap + 44.0).max(150.0);
             self.preview_tile(ui, "preview", px, Vec2::new(ui.available_width(), tile_height), cap);
             ui.add_space(4.0);
-            let monitors: Vec<(&str, &str)> = self.monitors.iter().filter(|m| m.enabled).map(|m| (m.id.as_str(), m.label.as_str())).collect();
-            ui::section(ui, tr("Вигляд", "Look"), Some(tr("Зміни одразу видно на робочому столі.", "Changes show on the desktop right away.")), |ui, rows| {
-                if t.sizes.len() > 1 {
-                    rows.row(ui, tr("Розмір", "Size"), "", |ui| {
-                        let names: Vec<(String, String)> = t.sizes.iter().map(|k| (k.clone(), catalog::size_name(k))).collect();
-                        let shown = catalog::size_name(&inst.size);
-                        if let Some(size) = ui::dropdown(ui, "size", &shown, names.iter().map(|(a, b)| (a.as_str(), b.as_str())), &inst.size) {
-                            patches.push((json!({"size": size}), Duration::ZERO));
+            let monitors: Vec<(&str, &str)> = self
+                .monitors
+                .iter()
+                .filter(|m| m.enabled)
+                .map(|m| (m.id.as_str(), m.label.as_str()))
+                .collect();
+            ui::section(
+                ui,
+                tr("Вигляд", "Look"),
+                Some(tr("Зміни одразу видно на робочому столі.", "Changes show on the desktop right away.")),
+                |ui, rows| {
+                    if t.sizes.len() > 1 {
+                        rows.row(ui, tr("Розмір", "Size"), "", |ui| {
+                            let names: Vec<(String, String)> = t.sizes.iter().map(|k| (k.clone(), catalog::size_name(k))).collect();
+                            let shown = catalog::size_name(&inst.size);
+                            if let Some(size) = ui::dropdown(ui, "size", &shown, names.iter().map(|(a, b)| (a.as_str(), b.as_str())), &inst.size) {
+                                patches.push((json!({"size": size}), Duration::ZERO));
+                            }
+                        });
+                    }
+                    if monitors.len() > 1 {
+                        rows.row(ui, tr("Монітор", "Monitor"), "", |ui| {
+                            let current = monitors.iter().find(|(id, _)| *id == inst.monitor).unwrap_or(&monitors[0]);
+                            if let Some(monitor) = ui::dropdown(ui, "monitor", current.1, monitors.iter().copied(), current.0) {
+                                patches.push((json!({"monitor": monitor}), Duration::ZERO));
+                            }
+                        });
+                    }
+                    rows.row(ui, tr("Стиль", "Style"), "", |ui| {
+                        let styles = catalog::styles();
+                        let shown = styles.iter().find(|(k, _)| *k == inst.style).map(|(_, n)| *n).unwrap_or("");
+                        if let Some(style) = ui::dropdown(ui, "style", shown, styles.iter().copied(), &inst.style) {
+                            patches.push((json!({"style": style}), Duration::ZERO));
                         }
                     });
-                }
-                if monitors.len() > 1 {
-                    rows.row(ui, tr("Монітор", "Monitor"), "", |ui| {
-                        let current = monitors.iter().find(|(id, _)| *id == inst.monitor).unwrap_or(&monitors[0]);
-                        if let Some(monitor) = ui::dropdown(ui, "monitor", current.1, monitors.iter().copied(), current.0) {
-                            patches.push((json!({"monitor": monitor}), Duration::ZERO));
+                    rows.row(ui, tr("Колір", "Colour"), "", |ui| {
+                        let current = if inst.accent.is_empty() { "auto" } else { inst.accent.as_str() };
+                        if let Some(key) = ui::accent_picker(ui, current) {
+                            patches.push((json!({"accent": key}), Duration::ZERO));
                         }
                     });
-                }
-                rows.row(ui, tr("Стиль", "Style"), "", |ui| {
-                    let styles = catalog::styles();
-                    let shown = styles.iter().find(|(k, _)| *k == inst.style).map(|(_, n)| *n).unwrap_or("");
-                    if let Some(style) = ui::dropdown(ui, "style", shown, styles.iter().copied(), &inst.style) {
-                        patches.push((json!({"style": style}), Duration::ZERO));
-                    }
-                });
-                rows.row(ui, tr("Колір", "Colour"), "", |ui| {
-                    let current = if inst.accent.is_empty() { "auto" } else { inst.accent.as_str() };
-                    if let Some(key) = ui::accent_picker(ui, current) {
-                        patches.push((json!({"accent": key}), Duration::ZERO));
-                    }
-                });
-            });
+                },
+            );
             if !t.options.is_empty() {
                 let values = catalog::option_values(&inst, &t, None);
                 ui::section(ui, tr("Параметри", "Options"), None, |ui, rows| {

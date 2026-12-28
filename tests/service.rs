@@ -36,7 +36,13 @@ fn fixture_in(dir: tempfile::TempDir, screen: impl FnOnce(&mut NullBackend)) -> 
     let gallery = Rc::new(RefCell::new(Vec::new()));
     let g = gallery.clone();
     daemon.gallery_launcher = Box::new(move |configure| g.borrow_mut().push(configure.map(str::to_string)));
-    Fixture { _dir: dir, backend, daemon, gallery, _requests: tx }
+    Fixture {
+        _dir: dir,
+        backend,
+        daemon,
+        gallery,
+        _requests: tx,
+    }
 }
 
 impl Fixture {
@@ -143,10 +149,14 @@ fn a_full_grid_is_reported() {
 fn configure_restarts_with_the_new_size_and_style() {
     let mut f = fixture();
     let old = f.window("clock");
-    f.call("configure", json!({"id": "clock", "patch": {"size": "medium", "style": "neon"}})).unwrap();
+    f.call("configure", json!({"id": "clock", "patch": {"size": "medium", "style": "neon"}}))
+        .unwrap();
     let new = f.window("clock");
     assert!(f.backend.windows[&old].closed);
-    assert_eq!((f.backend.windows[&new].width as i32, f.backend.windows[&new].height as i32), f.daemon.layout.grid().window_px("medium"));
+    assert_eq!(
+        (f.backend.windows[&new].width as i32, f.backend.windows[&new].height as i32),
+        f.daemon.layout.grid().window_px("medium")
+    );
     assert_eq!(f.daemon.layout.get("clock").unwrap().style, "neon");
 }
 
@@ -168,7 +178,10 @@ fn status_list_and_ping() {
     assert_eq!(f.call("ping", json!({})).unwrap(), json!("pong"));
     let status = f.call("status", json!({})).unwrap();
     assert_eq!(status["widgets"], json!(f.daemon.layout.instances.len()));
-    assert_eq!(f.call("list", json!({})).unwrap().as_array().unwrap().len(), f.daemon.layout.instances.len());
+    assert_eq!(
+        f.call("list", json!({})).unwrap().as_array().unwrap().len(),
+        f.daemon.layout.instances.len()
+    );
     assert_eq!(f.call("list", json!({})).unwrap()[0]["type"], json!("clock"));
 }
 
@@ -298,8 +311,22 @@ fn a_removed_widget_ignores_late_events() {
     let mut f = fixture();
     let win = f.window("clock");
     f.call("remove", json!({"id": "clock"})).unwrap();
-    f.backend.inject(Event::Button { win, button: Button::Left, pressed: true, x: 1, y: 1, root_x: 1, root_y: 1 });
-    f.backend.inject(Event::Motion { win, x: 50, y: 50, root_x: 50, root_y: 50 });
+    f.backend.inject(Event::Button {
+        win,
+        button: Button::Left,
+        pressed: true,
+        x: 1,
+        y: 1,
+        root_x: 1,
+        root_y: 1,
+    });
+    f.backend.inject(Event::Motion {
+        win,
+        x: 50,
+        y: 50,
+        root_x: 50,
+        root_y: 50,
+    });
     f.backend.inject(Event::Moved { win, x: 5, y: 5 });
     f.backend.flush(&mut f.daemon);
 }
@@ -359,14 +386,24 @@ fn tray_hotkey_and_notifications_go_through_the_backend() {
 // ---------------------------------------------------------------------------------------------
 // several monitors
 fn monitor(id: &str, x: i32, scale: f64) -> Monitor {
-    Monitor { id: id.into(), x, y: 0, width: 1920, height: 1080, primary: x == 0, scale }
+    Monitor {
+        id: id.into(),
+        x,
+        y: 0,
+        width: 1920,
+        height: 1080,
+        primary: x == 0,
+        scale,
+    }
 }
 
 /// A 1.0 primary monitor on the left and a 2.0 one on its right, both showing widgets.
 fn two_monitors() -> Fixture {
     let dir = common::isolated();
     std::fs::write(paths::settings(), json!({"monitors": ["left", "right"]}).to_string()).unwrap();
-    fixture_in(dir, |backend| backend.monitor_list = vec![monitor("left", 0, 1.0), monitor("right", 1920, 2.0)])
+    fixture_in(dir, |backend| {
+        backend.monitor_list = vec![monitor("left", 0, 1.0), monitor("right", 1920, 2.0)]
+    })
 }
 
 fn size_of(f: &Fixture, id: &str) -> (i32, i32) {
@@ -381,13 +418,22 @@ fn the_monitor_list_says_which_ones_carry_widgets() {
     let list = f.call("monitors", json!({})).unwrap();
     assert_eq!(list[0]["id"], json!("left"));
     assert_eq!((list[0]["primary"].clone(), list[1]["primary"].clone()), (json!(true), json!(false)));
-    assert_eq!(list[1]["enabled"], json!(false), "only the primary monitor until the settings say otherwise");
+    assert_eq!(
+        list[1]["enabled"],
+        json!(false),
+        "only the primary monitor until the settings say otherwise"
+    );
 }
 
 #[test]
 fn a_widget_on_another_monitor_is_placed_there_and_drawn_at_its_dpi() {
     let mut f = two_monitors();
-    let id = f.call("add", json!({"type": "clock", "monitor": "right"})).unwrap().as_str().unwrap().to_string();
+    let id = f
+        .call("add", json!({"type": "clock", "monitor": "right"}))
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .to_string();
     let inst = f.daemon.layout.get(&id).unwrap().clone();
     assert_eq!(inst.monitor, "right");
     assert_eq!(f.pos(f.window(&id)), f.daemon.window_xy("right", inst.col, inst.row));
@@ -449,12 +495,17 @@ fn files_written_by_3_1_0_are_taken_over_as_they_are() {
     std::fs::write(paths::settings(), settings.to_string()).unwrap();
     std::fs::write(paths::layout(), layout.to_string()).unwrap();
     deskwidgets::core::scaffold::create("my_thing", None).unwrap(); // a widget the user wrote
-    let f = fixture_in(dir, |backend| backend.monitor_list = vec![monitor("left", 0, 1.0), monitor("right", 1920, 1.0)]);
+    let f = fixture_in(dir, |backend| {
+        backend.monitor_list = vec![monitor("left", 0, 1.0), monitor("right", 1920, 1.0)]
+    });
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(paths::layout()).unwrap()).unwrap();
     assert_eq!(saved, layout, "nothing moved and nothing was lost");
     assert_eq!(f.widgets_on_screen(), 2);
     let s = &f.daemon.settings;
-    assert_eq!((s.scale, s.lock, s.show_grid, s.hotkey, s.default_style.as_str()), (0.8, true, false, false, "neon"));
+    assert_eq!(
+        (s.scale, s.lock, s.show_grid, s.hotkey, s.default_style.as_str()),
+        (0.8, true, false, false, "neon")
+    );
     assert_eq!(s.monitors, ["left", "right"]);
     assert_eq!(s.extra.get("_setup_done"), Some(&json!(true)));
 }
@@ -468,7 +519,13 @@ struct Running {
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
-fn start_service(root: &std::path::Path) -> (Option<std::sync::mpsc::Sender<()>>, std::thread::JoinHandle<()>, std::sync::mpsc::Receiver<bool>) {
+fn start_service(
+    root: &std::path::Path,
+) -> (
+    Option<std::sync::mpsc::Sender<()>>,
+    std::thread::JoinHandle<()>,
+    std::sync::mpsc::Receiver<bool>,
+) {
     let (quit_tx, quit_rx) = channel::<()>();
     let (ready_tx, ready_rx) = channel::<bool>();
     let root = root.to_path_buf();
@@ -503,7 +560,12 @@ fn running() -> Running {
     let root = dir.path().to_path_buf();
     let (quit, thread, ready) = start_service(&root);
     assert!(ready.recv_timeout(Duration::from_secs(30)).unwrap());
-    Running { _dir: dir, root, quit, thread: Some(thread) }
+    Running {
+        _dir: dir,
+        root,
+        quit,
+        thread: Some(thread),
+    }
 }
 
 impl Drop for Running {

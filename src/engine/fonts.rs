@@ -25,11 +25,21 @@ pub const ICON_FAMILY: &str = "Material Design Icons";
 pub const DEFAULT_LINUX_FONT: &str = "Ubuntu Sans";
 pub const SYSTEM_FONT_WINDOWS: &str = "Segoe UI";
 
-const WEIGHTS: [(&str, u16); 6] =
-    [("Light", 300), ("Regular", 400), ("Medium", 500), ("Semibold", 600), ("Bold", 700), ("Heavy", 800)];
+const WEIGHTS: [(&str, u16); 6] = [
+    ("Light", 300),
+    ("Regular", 400),
+    ("Medium", 500),
+    ("Semibold", 600),
+    ("Bold", 700),
+    ("Heavy", 800),
+];
 
 pub fn default_family() -> &'static str {
-    if cfg!(windows) { SYSTEM_FONT_WINDOWS } else { DEFAULT_LINUX_FONT }
+    if cfg!(windows) {
+        SYSTEM_FONT_WINDOWS
+    } else {
+        DEFAULT_LINUX_FONT
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -42,7 +52,12 @@ pub struct FontSpec {
 
 impl Default for FontSpec {
     fn default() -> Self {
-        FontSpec { family: "sans-serif".into(), size: 10.0, bold: false, italic: false }
+        FontSpec {
+            family: "sans-serif".into(),
+            size: 10.0,
+            bold: false,
+            italic: false,
+        }
     }
 }
 
@@ -59,9 +74,9 @@ struct LoadedFace {
 }
 
 struct GlyphData {
-    advance: f32, // em
+    advance: f32,              // em
     path: Option<Arc<SkPath>>, // em units, y up
-    bbox: Option<[f32; 4]>, // xmin, ymin, xmax, ymax in em, y up
+    bbox: Option<[f32; 4]>,    // xmin, ymin, xmax, ymax in em, y up
 }
 
 pub struct Glyph {
@@ -71,7 +86,7 @@ pub struct Glyph {
 
 pub struct Laid {
     pub glyphs: Vec<Glyph>,
-    pub advance: f64, // em
+    pub advance: f64,       // em
     bbox: Option<[f64; 4]>, // em, y up
 }
 
@@ -138,7 +153,19 @@ impl FontMap {
                 return name;
             }
         }
-        for name in ["Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans", "IPAexGothic", "IPAGothic", "TakaoGothic", "VL Gothic", "Droid Sans Fallback", "WenQuanYi Zen Hei", "Yu Gothic UI", "Meiryo"] {
+        for name in [
+            "Noto Sans CJK JP",
+            "Noto Sans JP",
+            "Source Han Sans",
+            "IPAexGothic",
+            "IPAGothic",
+            "TakaoGothic",
+            "VL Gothic",
+            "Droid Sans Fallback",
+            "WenQuanYi Zen Hei",
+            "Yu Gothic UI",
+            "Meiryo",
+        ] {
             if self.has_family(name) {
                 return name.into();
             }
@@ -153,7 +180,14 @@ impl FontMap {
             if !cjk.is_empty() {
                 list.push(cjk.to_string());
             }
-            for name in ["DejaVu Sans", "Noto Sans Symbols", "Noto Sans Symbols 2", "Noto Sans Math", "Segoe UI Symbol", "Segoe UI Emoji"] {
+            for name in [
+                "DejaVu Sans",
+                "Noto Sans Symbols",
+                "Noto Sans Symbols 2",
+                "Noto Sans Math",
+                "Segoe UI Symbol",
+                "Segoe UI Emoji",
+            ] {
                 if self.has_family(name) {
                     list.push(name.to_string());
                 }
@@ -166,15 +200,29 @@ impl FontMap {
     pub fn resolve(&self, spec: &FontSpec) -> (String, u16) {
         let weight = if spec.bold { 700 } else { 400 };
         let name = spec.family.as_str();
-        let Some(alias) = name.strip_prefix("DW ") else { return (name.to_string(), weight) };
+        let Some(alias) = name.strip_prefix("DW ") else {
+            return (name.to_string(), weight);
+        };
         let custom = self.family != "auto";
         if self.windows {
             let base = if custom { self.family.clone() } else { SYSTEM_FONT_WINDOWS.to_string() };
             return match alias {
                 "Light" => (if custom { base } else { "Segoe UI Light".into() }, 400),
-                "Semibold" => if custom { (base, 700) } else { ("Segoe UI Semibold".into(), 400) },
+                "Semibold" => {
+                    if custom {
+                        (base, 700)
+                    } else {
+                        ("Segoe UI Semibold".into(), 400)
+                    }
+                }
                 "Bold" => (base, 700),
-                "Heavy" => if custom { (base, 700) } else { ("Segoe UI Black".into(), 400) },
+                "Heavy" => {
+                    if custom {
+                        (base, 700)
+                    } else {
+                        ("Segoe UI Black".into(), 400)
+                    }
+                }
                 _ => (base, 400),
             };
         }
@@ -195,7 +243,12 @@ impl FontMap {
 
     fn load_face(&self, family: &str, weight: u16) -> Option<Arc<LoadedFace>> {
         let families = [Family::Name(family), Family::SansSerif];
-        let query = Query { families: &families, weight: Weight(weight), stretch: Stretch::Normal, style: Style::Normal };
+        let query = Query {
+            families: &families,
+            weight: Weight(weight),
+            stretch: Stretch::Normal,
+            style: Style::Normal,
+        };
         let id = self.db.query(&query)?;
         let info = self.db.face(id)?;
         let data = match &info.source {
@@ -236,11 +289,18 @@ impl FontMap {
         let gid = parsed.glyph_index(ch)?;
         let upem = face.upem;
         let advance = parsed.glyph_hor_advance(gid).unwrap_or(0) as f32 / upem;
-        let mut sink = Outline { pb: PathBuilder::new(), scale: 1.0 / upem };
-        let bbox = parsed.outline_glyph(gid, &mut sink).map(|r| {
-            [r.x_min as f32 / upem, r.y_min as f32 / upem, r.x_max as f32 / upem, r.y_max as f32 / upem]
+        let mut sink = Outline {
+            pb: PathBuilder::new(),
+            scale: 1.0 / upem,
+        };
+        let bbox = parsed
+            .outline_glyph(gid, &mut sink)
+            .map(|r| [r.x_min as f32 / upem, r.y_min as f32 / upem, r.x_max as f32 / upem, r.y_max as f32 / upem]);
+        let data = Arc::new(GlyphData {
+            advance,
+            path: sink.pb.finish().map(Arc::new),
+            bbox,
         });
-        let data = Arc::new(GlyphData { advance, path: sink.pb.finish().map(Arc::new), bbox });
         self.glyphs.lock().unwrap().insert(key, data.clone());
         Some(data)
     }
@@ -285,7 +345,10 @@ impl FontMap {
                     Some(o) => [o[0].min(b[0]), o[1].min(b[1]), o[2].max(b[2]), o[3].max(b[3])],
                 });
             }
-            glyphs.push(Glyph { x: pen, path: g.path.clone() });
+            glyphs.push(Glyph {
+                x: pen,
+                path: g.path.clone(),
+            });
             pen += g.advance as f64;
         }
         Laid { glyphs, advance: pen, bbox }
@@ -303,7 +366,10 @@ impl FontMap {
                 x_advance: laid.advance * s,
                 y_advance: 0.0,
             },
-            None => TextExtents { x_advance: laid.advance * s, ..TextExtents::default() },
+            None => TextExtents {
+                x_advance: laid.advance * s,
+                ..TextExtents::default()
+            },
         }
     }
 
@@ -318,7 +384,13 @@ impl FontMap {
                 max_x_advance: s,
                 max_y_advance: 0.0,
             },
-            None => FontExtents { ascent: 0.9 * s, descent: 0.2 * s, height: 1.1 * s, max_x_advance: s, max_y_advance: 0.0 },
+            None => FontExtents {
+                ascent: 0.9 * s,
+                descent: 0.2 * s,
+                height: 1.1 * s,
+                max_x_advance: s,
+                max_y_advance: 0.0,
+            },
         }
     }
 }
@@ -358,10 +430,19 @@ fn generic_sans(db: &Database) -> Option<String> {
             return Some(name.to_string());
         }
     }
-    ["Ubuntu Sans", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell", "Segoe UI", "Arial", "Helvetica"]
-        .into_iter()
-        .find(|n| has(n))
-        .map(str::to_string)
+    [
+        "Ubuntu Sans",
+        "Noto Sans",
+        "DejaVu Sans",
+        "Liberation Sans",
+        "Cantarell",
+        "Segoe UI",
+        "Arial",
+        "Helvetica",
+    ]
+    .into_iter()
+    .find(|n| has(n))
+    .map(str::to_string)
 }
 
 /// Every font family on this system, sorted (the font choice in the gallery).
@@ -380,7 +461,10 @@ pub fn icon_font_path() -> std::path::PathBuf {
 }
 
 pub fn is_font_file(path: &Path) -> bool {
-    matches!(path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref(), Some("ttf" | "otf" | "ttc"))
+    matches!(
+        path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref(),
+        Some("ttf" | "otf" | "ttc")
+    )
 }
 
 #[cfg(test)]
@@ -390,7 +474,10 @@ mod tests {
     #[test]
     fn dw_aliases_resolve_to_weights() {
         let map = FontMap::new("auto");
-        let spec = |name: &str| FontSpec { family: name.into(), ..FontSpec::default() };
+        let spec = |name: &str| FontSpec {
+            family: name.into(),
+            ..FontSpec::default()
+        };
         if cfg!(windows) {
             assert_eq!(map.resolve(&spec("DW Light")).0, "Segoe UI Light");
         } else {
@@ -402,7 +489,10 @@ mod tests {
 
     #[test]
     fn windows_aliases_map_to_segoe_families_or_the_chosen_font() {
-        let spec = |name: &str| FontSpec { family: name.into(), ..FontSpec::default() };
+        let spec = |name: &str| FontSpec {
+            family: name.into(),
+            ..FontSpec::default()
+        };
         let windows = FontMap::new_for("auto", true);
         assert_eq!(windows.resolve(&spec("DW Light")), ("Segoe UI Light".to_string(), 400));
         assert_eq!(windows.resolve(&spec("DW Bold")), ("Segoe UI".to_string(), 700));
@@ -417,13 +507,21 @@ mod tests {
     #[test]
     fn text_has_width_and_the_icon_font_has_glyphs() {
         let map = FontMap::new("auto");
-        let spec = FontSpec { family: "DW Regular".into(), size: 20.0, ..FontSpec::default() };
+        let spec = FontSpec {
+            family: "DW Regular".into(),
+            size: 20.0,
+            ..FontSpec::default()
+        };
         let e = map.text_extents(&spec, "Hello");
         assert!(e.x_advance > 20.0 && e.width > 20.0 && e.height > 8.0, "{e:?}");
         assert!(e.y_bearing < 0.0);
         let wide = map.text_extents(&spec, "Hello Hello");
         assert!(wide.x_advance > e.x_advance * 1.8);
-        let icon = FontSpec { family: ICON_FAMILY.into(), size: 20.0, ..FontSpec::default() };
+        let icon = FontSpec {
+            family: ICON_FAMILY.into(),
+            size: 20.0,
+            ..FontSpec::default()
+        };
         let laid = map.layout(&icon, "\u{F0150}");
         assert!(laid.glyphs.iter().any(|g| g.path.is_some()), "the clock icon is in the bundled font");
         assert_eq!(map.text_extents(&spec, "  ").width, 0.0);

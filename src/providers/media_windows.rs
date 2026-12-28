@@ -23,7 +23,11 @@ pub struct Media {
 
 impl Media {
     pub fn new() -> Media {
-        Media { snapshot: Snapshot::default(), poller: None, session: Default::default() }
+        Media {
+            snapshot: Snapshot::default(),
+            poller: None,
+            session: Default::default(),
+        }
     }
 }
 
@@ -119,7 +123,9 @@ impl Provider for Media {
     }
 
     fn control(&self, command: &str) -> bool {
-        let Some(session) = self.session.lock().unwrap().clone() else { return false };
+        let Some(session) = self.session.lock().unwrap().clone() else {
+            return false;
+        };
         let known = matches!(command, "PlayPause" | "Next" | "Previous" | "Play" | "Pause" | "Stop");
         let command = command.to_string();
         std::thread::spawn(move || {

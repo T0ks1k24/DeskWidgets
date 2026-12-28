@@ -14,8 +14,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::core::util::{hash_key, log, write_atomic_bytes};
 use crate::core::paths;
+use crate::core::util::{hash_key, log, write_atomic_bytes};
 
 const MAX_BODY: u64 = 8 << 20;
 const MAX_FILE: u64 = 16 << 20;
@@ -182,7 +182,10 @@ pub fn download(url: &str) -> Option<PathBuf> {
     let now = Instant::now();
     {
         let mut map = downloads().lock().unwrap();
-        let entry = map.entry(url.to_string()).or_insert(Download { attempted: now - Duration::from_secs(3600), in_flight: false });
+        let entry = map.entry(url.to_string()).or_insert(Download {
+            attempted: now - Duration::from_secs(3600),
+            in_flight: false,
+        });
         if entry.in_flight || now.duration_since(entry.attempted).as_secs_f64() < RETRY_AFTER {
             return None;
         }
@@ -218,7 +221,12 @@ mod tests {
                 let mut stream = stream.unwrap();
                 let mut buf = [0u8; 2048];
                 let _ = stream.read(&mut buf);
-                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
             }
         });
         format!("http://{addr}/x")
@@ -227,7 +235,11 @@ mod tests {
     #[test]
     fn get_returns_nothing_first_then_the_body_without_blocking() {
         let url = serve_once("hello");
-        let req = Request { url, every: 60.0, ..Request::default() };
+        let req = Request {
+            url,
+            every: 60.0,
+            ..Request::default()
+        };
         let first = get(&req);
         assert!(first.body.is_none());
         let mut reply = first;

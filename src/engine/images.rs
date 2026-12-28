@@ -67,7 +67,12 @@ impl ImageCache {
         if let Some(s) = &surface {
             self.bytes += cost(s);
         }
-        self.items.push_back(Item { path: path.to_string(), stamp, surface: surface.clone(), loaded_at: Instant::now() });
+        self.items.push_back(Item {
+            path: path.to_string(),
+            stamp,
+            surface: surface.clone(),
+            loaded_at: Instant::now(),
+        });
         self.trim();
         surface
     }
@@ -104,7 +109,10 @@ pub fn load_surface(path: &Path, max_side: u32) -> Option<Surface> {
 }
 
 fn decode(path: &Path, max_side: u32) -> Result<Surface, String> {
-    let reader = ImageReader::open(path).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?;
+    let reader = ImageReader::open(path)
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
     let orientation = decoder.orientation().ok();
     let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
@@ -139,7 +147,9 @@ mod tests {
     fn loads_and_shrinks_pictures_and_survives_garbage() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("big.png");
-        image::RgbaImage::from_pixel(1600, 800, image::Rgba([255, 0, 0, 255])).save(&path).unwrap();
+        image::RgbaImage::from_pixel(1600, 800, image::Rgba([255, 0, 0, 255]))
+            .save(&path)
+            .unwrap();
         let mut cache = ImageCache::new();
         let s = cache.load(path.to_str().unwrap()).unwrap();
         assert_eq!((s.borrow().width(), s.borrow().height()), (768, 384));

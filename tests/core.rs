@@ -33,7 +33,11 @@ fn concurrent_atomic_writes_leave_one_complete_file() {
         t.join().unwrap();
     }
     let text = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(text.len() - text.split(':').take(2).map(|p| p.len() + 1).sum::<usize>(), 2000, "a complete file");
+    assert_eq!(
+        text.len() - text.split(':').take(2).map(|p| p.len() + 1).sum::<usize>(),
+        2000,
+        "a complete file"
+    );
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "no temporary files are left");
 }
 
@@ -42,7 +46,11 @@ fn settings_survive_corruption_and_keep_unknown_keys() {
     let _dir = common::isolated();
     std::fs::write(paths::settings(), "{ this is not json").unwrap();
     assert_eq!(settings::load(), Settings::default());
-    std::fs::write(paths::settings(), json!({"scale": "1.15", "gap": 20.9, "lock": "yes", "_setup_done": true}).to_string()).unwrap();
+    std::fs::write(
+        paths::settings(),
+        json!({"scale": "1.15", "gap": 20.9, "lock": "yes", "_setup_done": true}).to_string(),
+    )
+    .unwrap();
     let s = settings::load();
     assert_eq!((s.scale, s.gap, s.lock), (1.15, 20, false));
     settings::save(&s).unwrap();
@@ -119,7 +127,12 @@ fn a_hostile_layout_file_is_sanitised() {
     std::fs::write(paths::layout(), file.to_string()).unwrap();
     let mut layout = layout_for(types);
     layout.load();
-    assert_eq!(layout.instances.len(), 3, "{:?}", layout.instances.iter().map(|i| &i.id).collect::<Vec<_>>());
+    assert_eq!(
+        layout.instances.len(),
+        3,
+        "{:?}",
+        layout.instances.iter().map(|i| &i.id).collect::<Vec<_>>()
+    );
     let ids: HashSet<&str> = layout.instances.iter().map(|i| i.id.as_str()).collect();
     assert_eq!(ids.len(), 3, "ids are unique");
     assert!(layout.instances.iter().all(|i| !i.id.contains('/')));

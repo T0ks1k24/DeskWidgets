@@ -10,8 +10,8 @@
 //! Threading: a backend runs its loop on the thread that calls `run()`. Windows, timers and events live on
 //! that thread; a `Waker` (which is `Send`) is the only thing other threads may use: it makes the loop
 //! deliver `Event::Wake`.
-use std::collections::BinaryHeap;
 use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -39,7 +39,15 @@ pub enum Button {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// Mouse button down/up; x, y are inside the window, root_* on the screen.
-    Button { win: WinId, button: Button, pressed: bool, x: i32, y: i32, root_x: i32, root_y: i32 },
+    Button {
+        win: WinId,
+        button: Button,
+        pressed: bool,
+        x: i32,
+        y: i32,
+        root_x: i32,
+        root_y: i32,
+    },
     /// The pointer moved over the window (also while a button is held, even outside the window).
     Motion { win: WinId, x: i32, y: i32, root_x: i32, root_y: i32 },
     /// The window was moved by the user or the window manager (not by `move_window`).

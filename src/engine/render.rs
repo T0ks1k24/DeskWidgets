@@ -33,12 +33,27 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { size: None, style: None, accent: None, lang: "uk".into(), scale: 1.0, options: Map::new(), demo: true, frames: 3 }
+        Options {
+            size: None,
+            style: None,
+            accent: None,
+            lang: "uk".into(),
+            scale: 1.0,
+            options: Map::new(),
+            demo: true,
+            frames: 3,
+        }
     }
 }
 
 /// Draws one frame of `wtype` and returns the surface.
-pub fn render_surface(wtype: &WidgetType, opts: &Options, settings: &Settings, fonts: Arc<FontMap>, sysinfo: Option<SysInfo>) -> Result<Surface, String> {
+pub fn render_surface(
+    wtype: &WidgetType,
+    opts: &Options,
+    settings: &Settings,
+    fonts: Arc<FontMap>,
+    sysinfo: Option<SysInfo>,
+) -> Result<Surface, String> {
     let size = opts.size.clone().unwrap_or_else(|| wtype.size().to_string());
     let inst = Instance {
         id: format!("preview-{}", wtype.id),
@@ -53,7 +68,15 @@ pub fn render_surface(wtype: &WidgetType, opts: &Options, settings: &Settings, f
     };
     let grid = Grid::from_settings(SCREEN.0, SCREEN.1, settings, opts.scale);
     let (w, h) = grid.window_px(&size);
-    let mut ctx = WidgetContext::new(inst, wtype.clone(), &opts.lang, opts.scale, (w as u32, h as u32), fonts, sysinfo.unwrap_or_else(|| SysInfo::new(false)));
+    let mut ctx = WidgetContext::new(
+        inst,
+        wtype.clone(),
+        &opts.lang,
+        opts.scale,
+        (w as u32, h as u32),
+        fonts,
+        sysinfo.unwrap_or_else(|| SysInfo::new(false)),
+    );
     ctx.demo = opts.demo;
     let mut runtime = WidgetRuntime::new(ctx)?;
     let mut surface = runtime.render();
@@ -95,7 +118,10 @@ pub fn render_png(wtype: &WidgetType, out: &Path, opts: &Options, settings: &Set
 
 /// Gallery thumbnails: one PNG per widget type. Returns true when all of them rendered.
 pub fn render_all(out_dir: &Path, lang: &str, types: &Types, settings: &Settings, fonts: Arc<FontMap>) -> bool {
-    let opts = Options { lang: lang.to_string(), ..Options::default() };
+    let opts = Options {
+        lang: lang.to_string(),
+        ..Options::default()
+    };
     let mut all = true;
     for t in types.values().filter(|t| t.supported()) {
         all &= render_png(t, &out_dir.join(format!("{}.png", t.id)), &opts, settings, fonts.clone());

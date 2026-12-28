@@ -30,13 +30,34 @@ impl X11Backend {
         let mut found = self.randr_areas();
         if found.is_empty() {
             let (width, height) = self.screen_size();
-            return vec![Monitor { id: "screen".into(), x: 0, y: 0, width, height, primary: true, scale }];
+            return vec![Monitor {
+                id: "screen".into(),
+                x: 0,
+                y: 0,
+                width,
+                height,
+                primary: true,
+                scale,
+            }];
         }
         if !found.iter().any(|(_, primary, _)| *primary) {
             let origin = found.iter().position(|(_, _, area)| (area.0, area.1) == (0, 0)).unwrap_or(0);
             found[origin].1 = true;
         }
-        ordered(found.into_iter().map(|(id, primary, (x, y, width, height))| Monitor { id, x, y, width, height, primary, scale }).collect())
+        ordered(
+            found
+                .into_iter()
+                .map(|(id, primary, (x, y, width, height))| Monitor {
+                    id,
+                    x,
+                    y,
+                    width,
+                    height,
+                    primary,
+                    scale,
+                })
+                .collect(),
+        )
     }
 
     /// (output name, primary, area) of every XRandR monitor; empty when it cannot say.
@@ -44,7 +65,9 @@ impl X11Backend {
         if !self.randr_monitors {
             return Vec::new();
         }
-        let Some(reply) = self.conn.randr_get_monitors(self.root, true).ok().and_then(|c| c.reply().ok()) else { return Vec::new() };
+        let Some(reply) = self.conn.randr_get_monitors(self.root, true).ok().and_then(|c| c.reply().ok()) else {
+            return Vec::new();
+        };
         let mut found: Vec<(String, bool, Area)> = Vec::new();
         for m in reply.monitors.iter().filter(|m| m.width > 0 && m.height > 0) {
             let mut name = self.atom_name(m.name).unwrap_or_else(|| format!("monitor{}", found.len() + 1));

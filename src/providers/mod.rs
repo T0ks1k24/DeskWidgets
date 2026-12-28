@@ -156,7 +156,10 @@ impl ServiceHub {
 
     /// A hub that starts nothing, for tests and previews.
     pub fn disabled() -> ServiceHub {
-        ServiceHub { disabled: true, ..ServiceHub::default() }
+        ServiceHub {
+            disabled: true,
+            ..ServiceHub::default()
+        }
     }
 
     /// Starts the providers in `wanted`, stops the ones nobody uses any more.
@@ -213,7 +216,13 @@ impl Services for ServiceHub {
     }
 
     fn media_control(&self, command: &str) -> bool {
-        self.state.lock().unwrap().running.get("media").map(|p| p.control(command)).unwrap_or(false)
+        self.state
+            .lock()
+            .unwrap()
+            .running
+            .get("media")
+            .map(|p| p.control(command))
+            .unwrap_or(false)
     }
 }
 
@@ -237,7 +246,11 @@ mod tests {
     #[test]
     fn snapshots_are_replaced_whole_and_unknown_services_are_skipped() {
         let hub = ServiceHub::new();
-        hub.state.lock().unwrap().running.insert("media".into(), Box::new(Fake(Snapshot::default())));
+        hub.state
+            .lock()
+            .unwrap()
+            .running
+            .insert("media".into(), Box::new(Fake(Snapshot::default())));
         assert!(hub.snapshot("media").is_none() || true);
         let mut p = Fake(Snapshot::default());
         p.start().unwrap();

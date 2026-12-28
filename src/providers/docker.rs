@@ -15,7 +15,10 @@ pub struct Docker {
 
 impl Docker {
     pub fn new() -> Docker {
-        Docker { snapshot: Snapshot::default(), poller: None }
+        Docker {
+            snapshot: Snapshot::default(),
+            poller: None,
+        }
     }
 }
 
@@ -36,7 +39,11 @@ impl Provider for Docker {
         let snapshot = self.snapshot.clone();
         self.poller = Some(Poller::spawn("docker", Duration::from_secs(3), move |_| {
             let (code, output) = run_command("docker", &["ps", "-a", "--format", FORMAT], Duration::from_secs(5));
-            snapshot.publish(if code == Some(0) { parse(&output) } else { json!({"available": false, "containers": []}) });
+            snapshot.publish(if code == Some(0) {
+                parse(&output)
+            } else {
+                json!({"available": false, "containers": []})
+            });
             Ok(())
         }));
         Ok(())

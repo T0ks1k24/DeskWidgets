@@ -151,7 +151,10 @@ mod transport {
 }
 
 fn read_key() -> Option<String> {
-    std::fs::read_to_string(paths::auth_key()).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+    std::fs::read_to_string(paths::auth_key())
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 fn create_key() -> std::io::Result<String> {
@@ -165,7 +168,12 @@ fn create_key() -> std::io::Result<String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(paths::auth_key())?;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(paths::auth_key())?;
         file.write_all(key.as_bytes())?;
     }
     #[cfg(not(unix))]
@@ -212,7 +220,9 @@ pub fn request(command: &str, args: Value, timeout: Duration) -> Result<Value, I
     if reply.get("ok").and_then(Value::as_bool) == Some(true) {
         Ok(reply.get("result").cloned().unwrap_or(Value::Null))
     } else {
-        Err(IpcError::Refused(reply.get("error").and_then(Value::as_str).unwrap_or("request failed").to_string()))
+        Err(IpcError::Refused(
+            reply.get("error").and_then(Value::as_str).unwrap_or("request failed").to_string(),
+        ))
     }
 }
 
@@ -225,7 +235,10 @@ pub fn start_service() -> std::io::Result<()> {
     std::fs::create_dir_all(paths::cache())?;
     let log_file = std::fs::OpenOptions::new().create(true).append(true).open(paths::service_log())?;
     let mut cmd = std::process::Command::new(paths::exe());
-    cmd.arg("run").stdin(std::process::Stdio::null()).stdout(log_file.try_clone()?).stderr(log_file);
+    cmd.arg("run")
+        .stdin(std::process::Stdio::null())
+        .stdout(log_file.try_clone()?)
+        .stderr(log_file);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -324,10 +337,19 @@ fn handle(mut stream: transport::Stream, key: &str, queue: Sender<Request>, wake
     if message.get("key").and_then(Value::as_str) != Some(key) {
         return; // not for us: say nothing
     }
-    let Some(command) = message.get("cmd").and_then(Value::as_str) else { return };
+    let Some(command) = message.get("cmd").and_then(Value::as_str) else {
+        return;
+    };
     let args = message.get("args").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
     let (tx, rx) = std::sync::mpsc::channel();
-    if queue.send(Request { command: command.to_string(), args, reply: tx }).is_err() {
+    if queue
+        .send(Request {
+            command: command.to_string(),
+            args,
+            reply: tx,
+        })
+        .is_err()
+    {
         return;
     }
     waker.wake();

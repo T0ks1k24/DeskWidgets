@@ -14,9 +14,9 @@ use serde_json::{json, Map, Value};
 
 use super::catalog::{cells_of, is_accent, is_style, Types};
 use super::grid::{round_half_even, Cell, Grid};
+use super::paths;
 use super::settings::Settings;
 use super::util::{log, write_atomic};
-use super::paths;
 
 pub const VERSION: i64 = 3;
 
@@ -79,7 +79,12 @@ fn id_pattern() -> &'static Regex {
 impl Layout {
     pub fn new(grids: Grids, types: Types, settings: Settings) -> Layout {
         assert!(!grids.is_empty(), "a layout needs at least one grid");
-        Layout { grids, types, settings, instances: Vec::new() }
+        Layout {
+            grids,
+            types,
+            settings,
+            instances: Vec::new(),
+        }
     }
 
     /// The monitor new widgets go to, and the one a widget falls back to.
@@ -182,7 +187,11 @@ impl Layout {
         let kind = item.get("type").and_then(Value::as_str).unwrap_or("");
         let Some(t) = self.types.get(kind) else {
             if item.is_object() {
-                log(format!("{}: unknown widget type {:?}, skipped", item.get("id").map(|v| v.to_string()).unwrap_or("None".into()), item.get("type")));
+                log(format!(
+                    "{}: unknown widget type {:?}, skipped",
+                    item.get("id").map(|v| v.to_string()).unwrap_or("None".into()),
+                    item.get("type")
+                ));
             }
             return None;
         };
@@ -204,21 +213,53 @@ impl Layout {
                 }
             }
         }
-        let size = item.get("size").and_then(Value::as_str).filter(|s| t.sizes.iter().any(|x| x == s)).unwrap_or(t.size());
-        let style = item.get("style").and_then(Value::as_str).filter(|s| is_style(s)).map(str::to_string).unwrap_or_else(|| self.default_style(&t.style));
-        let accent = item.get("accent").and_then(Value::as_str).filter(|s| is_accent(s)).map(str::to_string).unwrap_or_else(|| self.default_accent(&t.accent));
+        let size = item
+            .get("size")
+            .and_then(Value::as_str)
+            .filter(|s| t.sizes.iter().any(|x| x == s))
+            .unwrap_or(t.size());
+        let style = item
+            .get("style")
+            .and_then(Value::as_str)
+            .filter(|s| is_style(s))
+            .map(str::to_string)
+            .unwrap_or_else(|| self.default_style(&t.style));
+        let accent = item
+            .get("accent")
+            .and_then(Value::as_str)
+            .filter(|s| is_accent(s))
+            .map(str::to_string)
+            .unwrap_or_else(|| self.default_accent(&t.accent));
         let monitor = item.get("monitor").and_then(Value::as_str).unwrap_or("").to_string();
-        Some(Instance { id, kind: t.id.clone(), size: size.to_string(), style, accent, options, monitor, col: 0, row: 0 })
+        Some(Instance {
+            id,
+            kind: t.id.clone(),
+            size: size.to_string(),
+            style,
+            accent,
+            options,
+            monitor,
+            col: 0,
+            row: 0,
+        })
     }
 
     pub fn default_style(&self, type_style: &str) -> String {
         let style = self.settings.default_style.as_str();
-        if is_style(style) { style.into() } else { type_style.into() }
+        if is_style(style) {
+            style.into()
+        } else {
+            type_style.into()
+        }
     }
 
     pub fn default_accent(&self, type_accent: &str) -> String {
         let accent = self.settings.default_accent.as_str();
-        if is_accent(accent) && accent != "auto" { accent.into() } else { type_accent.into() }
+        if is_accent(accent) && accent != "auto" {
+            accent.into()
+        } else {
+            type_accent.into()
+        }
     }
 
     /// Puts `inst` on a free spot of its monitor, as close as it can to its cell (`keep`: the cell is worth
@@ -229,9 +270,13 @@ impl Layout {
         let first = self.grids.iter().filter(|(id, _)| *id == own);
         for (monitor, grid) in first.chain(others) {
             let used = taken.entry(monitor.clone()).or_default();
-            let here = keep && *monitor == own && grid.fits(inst.col, inst.row, &inst.size)
-                && Grid::cells(inst.col, inst.row, &inst.size).is_disjoint(used);
-            let spot = if here { Some((inst.col, inst.row)) } else { grid.free_near(inst.col, inst.row, &inst.size, used) };
+            let here =
+                keep && *monitor == own && grid.fits(inst.col, inst.row, &inst.size) && Grid::cells(inst.col, inst.row, &inst.size).is_disjoint(used);
+            let spot = if here {
+                Some((inst.col, inst.row))
+            } else {
+                grid.free_near(inst.col, inst.row, &inst.size, used)
+            };
             if let Some((col, row)) = spot {
                 (inst.monitor, inst.col, inst.row) = (monitor.clone(), col, row);
                 used.extend(inst.cells());
@@ -291,10 +336,16 @@ impl Layout {
         };
         // the default size first, then whatever smaller one the widget has
         let mut sizes = vec![t.size()];
-        sizes.extend(["small", "medium"].into_iter().filter(|alt| *alt != t.size() && t.sizes.iter().any(|s| s == alt)));
+        sizes.extend(
+            ["small", "medium"]
+                .into_iter()
+                .filter(|alt| *alt != t.size() && t.sizes.iter().any(|s| s == alt)),
+        );
         for size in sizes {
             for monitor in &monitors {
-                let Some((col, row)) = self.grid_of(monitor).first_free(size, &self.taken(monitor, None)) else { continue };
+                let Some((col, row)) = self.grid_of(monitor).first_free(size, &self.taken(monitor, None)) else {
+                    continue;
+                };
                 let inst = Instance {
                     id: self.new_id(type_id),
                     kind: type_id.to_string(),
@@ -365,7 +416,11 @@ impl Layout {
             let inst = &self.instances[pos];
             let (grid, taken) = (self.grid_of(&inst.monitor), self.taken(&inst.monitor, Some(id)));
             let here = grid.fits(inst.col, inst.row, &inst.size) && inst.cells().is_disjoint(&taken);
-            let spot = if here { Some((inst.col, inst.row)) } else { grid.free_near(inst.col, inst.row, &inst.size, &taken) };
+            let spot = if here {
+                Some((inst.col, inst.row))
+            } else {
+                grid.free_near(inst.col, inst.row, &inst.size, &taken)
+            };
             match spot {
                 None => {
                     log(format!("{id}: no room for {}, size unchanged", inst.size));
@@ -456,8 +511,16 @@ fn rescale(before: &Grid, after: &Grid, inst: &Instance) -> Cell {
     }
     let (width, height) = cells_of(&inst.size);
     let moved = |v: i32| round_half_even(f64::from(v) * f64::from(before.pitch) / f64::from(after.pitch));
-    let col = if inst.col + width >= before.cols { after.cols - width } else { moved(inst.col) };
-    let row = if inst.row + height >= before.rows { after.rows - height } else { moved(inst.row) };
+    let col = if inst.col + width >= before.cols {
+        after.cols - width
+    } else {
+        moved(inst.col)
+    };
+    let row = if inst.row + height >= before.rows {
+        after.rows - height
+    } else {
+        moved(inst.row)
+    };
     (col.max(0), row.max(0))
 }
 
@@ -541,7 +604,12 @@ mod tests {
     fn configure_validates_and_resizes() {
         let mut l = layout();
         l.add("weather", None).unwrap();
-        let inst = l.configure("weather", &json!({"size": "large", "style": "neon", "options": {"city": "Lviv", "nope": 1}})).unwrap();
+        let inst = l
+            .configure(
+                "weather",
+                &json!({"size": "large", "style": "neon", "options": {"city": "Lviv", "nope": 1}}),
+            )
+            .unwrap();
         assert_eq!((inst.size.as_str(), inst.style.as_str()), ("large", "neon"));
         assert_eq!(inst.options.get("city"), Some(&json!("Lviv")));
         assert!(!inst.options.contains_key("nope"));

@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use deskwidgets::core::catalog::{self, Types, STYLE_KEYS};
 use deskwidgets::core::layout::Instance;
+use deskwidgets::core::scaffold;
 use deskwidgets::core::settings::Settings;
 use deskwidgets::core::util::capture_log;
-use deskwidgets::core::scaffold;
 use deskwidgets::engine::canvas::Surface;
 use deskwidgets::engine::fonts::FontMap;
 use deskwidgets::engine::render::{self, Options};
@@ -38,7 +38,10 @@ fn draw(t: &catalog::WidgetType, opts: &Options) -> (Surface, Vec<String>) {
 }
 
 fn en() -> Options {
-    Options { lang: "en".into(), ..Options::default() }
+    Options {
+        lang: "en".into(),
+        ..Options::default()
+    }
 }
 
 #[test]
@@ -49,7 +52,13 @@ fn every_widget_draws_in_every_size_without_lua_errors() {
             continue;
         }
         for size in &t.sizes {
-            let (surface, logged) = draw(t, &Options { size: Some(size.clone()), ..en() });
+            let (surface, logged) = draw(
+                t,
+                &Options {
+                    size: Some(size.clone()),
+                    ..en()
+                },
+            );
             assert!(logged.is_empty(), "{id} {size}: {logged:?}");
             assert!(coverage(&surface) > 0.3, "{id} {size}: the card is missing");
         }
@@ -62,7 +71,12 @@ fn every_style_and_accent_draws() {
     let types = types();
     for style in STYLE_KEYS {
         for accent in ["auto", "purple"] {
-            let opts = Options { size: Some("medium".into()), style: Some(style.into()), accent: Some(accent.into()), ..en() };
+            let opts = Options {
+                size: Some("medium".into()),
+                style: Some(style.into()),
+                accent: Some(accent.into()),
+                ..en()
+            };
             let (surface, logged) = draw(&types["system"], &opts);
             assert!(logged.is_empty(), "{style} {accent}: {logged:?}");
             assert!(coverage(&surface) > 0.05, "{style} {accent}");
@@ -76,7 +90,11 @@ fn live_system_widgets_read_the_real_machine() {
     let types = types();
     for id in ["cpu", "memory", "system", "disks", "network", "battery"] {
         for size in &types[id].sizes {
-            let opts = Options { size: Some(size.clone()), demo: false, ..en() };
+            let opts = Options {
+                size: Some(size.clone()),
+                demo: false,
+                ..en()
+            };
             let (surface, logged) = draw(&types[id], &opts);
             assert!(logged.is_empty(), "{id} {size}: {logged:?}");
             assert!(coverage(&surface) > 0.3, "{id} {size}");
@@ -89,18 +107,29 @@ fn the_picture_widget_shows_a_photo_in_any_format() {
     let _dir = common::isolated();
     let types = types();
     let tmp = tempfile::tempdir().unwrap();
-    for (name, format) in [("red.jpg", image::ImageFormat::Jpeg), ("red.png", image::ImageFormat::Png), ("red.webp", image::ImageFormat::WebP)] {
+    for (name, format) in [
+        ("red.jpg", image::ImageFormat::Jpeg),
+        ("red.png", image::ImageFormat::Png),
+        ("red.webp", image::ImageFormat::WebP),
+    ] {
         let path = tmp.path().join(name);
-        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(600, 400, image::Rgb([230, 20, 20]))).save_with_format(&path, format).unwrap_or_else(|e| {
-            // no WebP encoder in this build: that format is covered by the decoder test in `images`
-            assert_eq!(name, "red.webp", "{e}");
-        });
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(600, 400, image::Rgb([230, 20, 20])))
+            .save_with_format(&path, format)
+            .unwrap_or_else(|e| {
+                // no WebP encoder in this build: that format is covered by the decoder test in `images`
+                assert_eq!(name, "red.webp", "{e}");
+            });
         if !path.exists() {
             continue;
         }
         let mut options = Map::new();
         options.insert("image".into(), json!(path.to_str().unwrap()));
-        let opts = Options { size: Some("medium".into()), demo: false, options, ..en() };
+        let opts = Options {
+            size: Some("medium".into()),
+            demo: false,
+            options,
+            ..en()
+        };
         let (surface, logged) = draw(&types["picture"], &opts);
         assert!(logged.is_empty(), "{name}: {logged:?}");
         let s = surface.borrow();
@@ -114,7 +143,14 @@ fn both_languages_draw() {
     let _dir = common::isolated();
     let types = types();
     for lang in ["uk", "en"] {
-        let (_, logged) = draw(&types["calendar"], &Options { lang: lang.into(), size: Some("large".into()), ..Options::default() });
+        let (_, logged) = draw(
+            &types["calendar"],
+            &Options {
+                lang: lang.into(),
+                size: Some("large".into()),
+                ..Options::default()
+            },
+        );
         assert!(logged.is_empty(), "{lang}: {logged:?}");
     }
 }
@@ -123,8 +159,22 @@ fn both_languages_draw() {
 fn scale_changes_the_window_size() {
     let _dir = common::isolated();
     let types = types();
-    let (small, _) = draw(&types["clock"], &Options { size: Some("small".into()), scale: 1.0, ..en() });
-    let (big, _) = draw(&types["clock"], &Options { size: Some("small".into()), scale: 1.5, ..en() });
+    let (small, _) = draw(
+        &types["clock"],
+        &Options {
+            size: Some("small".into()),
+            scale: 1.0,
+            ..en()
+        },
+    );
+    let (big, _) = draw(
+        &types["clock"],
+        &Options {
+            size: Some("small".into()),
+            scale: 1.5,
+            ..en()
+        },
+    );
     assert_eq!(small.borrow().width(), 202);
     assert_eq!(big.borrow().width(), 303);
 }
@@ -157,7 +207,10 @@ fn a_widget_that_fails_shows_the_error_on_its_card() {
 #[test]
 fn an_error_inside_draw_is_reported_once() {
     let _dir = common::isolated();
-    let t = user_widget("flaky", "local L = require \"lib\"\nreturn { draw = function() error(\"bad frame\") end }");
+    let t = user_widget(
+        "flaky",
+        "local L = require \"lib\"\nreturn { draw = function() error(\"bad frame\") end }",
+    );
     let (_, logged) = draw(&t, &Options { frames: 5, ..en() });
     assert_eq!(logged.len(), 1, "{logged:?}");
 }
@@ -168,7 +221,13 @@ fn a_scaffolded_widget_renders_whatever_its_name() {
     let folder = scaffold::create("my_widget", Some("Фото \"Львів\"\nIt's mine\\test")).unwrap();
     assert!(folder.join("widget.lua").exists());
     let t = catalog::discover()["my_widget"].clone();
-    let (surface, logged) = draw(&t, &Options { size: Some("medium".into()), ..en() });
+    let (surface, logged) = draw(
+        &t,
+        &Options {
+            size: Some("medium".into()),
+            ..en()
+        },
+    );
     assert!(logged.is_empty(), "{logged:?}");
     assert!(coverage(&surface) > 0.3);
 }
@@ -189,7 +248,17 @@ fn runtime(id: &str, lua: &str) -> WidgetRuntime {
     let t = user_widget(id, lua);
     let mut options = Map::new();
     options.insert("greeting".into(), json!("Привіт"));
-    let inst = Instance { id: id.into(), kind: id.into(), size: "small".into(), style: "glass".into(), accent: "auto".into(), options, monitor: String::new(), col: 0, row: 0 };
+    let inst = Instance {
+        id: id.into(),
+        kind: id.into(),
+        size: "small".into(),
+        style: "glass".into(),
+        accent: "auto".into(),
+        options,
+        monitor: String::new(),
+        col: 0,
+        row: 0,
+    };
     let mut ctx = WidgetContext::new(inst, t, "en", 1.0, (202, 202), fonts(), SysInfo::new(false));
     ctx.demo = true;
     WidgetRuntime::new(ctx).unwrap()
@@ -285,7 +354,15 @@ fn a_non_demo_weather_widget_asks_the_network_politely_and_still_draws() {
     let _dir = common::isolated();
     let types = types();
     let started = std::time::Instant::now();
-    let (surface, logged) = draw(&types["weather"], &Options { size: Some("medium".into()), demo: false, frames: 1, ..en() });
+    let (surface, logged) = draw(
+        &types["weather"],
+        &Options {
+            size: Some("medium".into()),
+            demo: false,
+            frames: 1,
+            ..en()
+        },
+    );
     let _ = Path::new("");
     assert!(logged.iter().all(|l| !l.contains("attempt to")), "{logged:?}");
     assert!(coverage(&surface) > 0.3);

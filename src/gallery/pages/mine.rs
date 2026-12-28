@@ -31,30 +31,35 @@ impl Gallery {
             }
             for inst in &self.instances {
                 let Some(t) = self.types.get(&inst.kind) else { continue };
-                egui::Frame::new().fill(ui::card_fill(ui)).stroke(Stroke::new(1.0_f32, ui::line_color(ui))).corner_radius(14.0).inner_margin(12.0).show(ui, |ui| {
-                    let width = ui.available_width();
-                    let (tile, gap, buttons) = (156.0, 16.0, 210.0);
-                    ui.allocate_ui_with_layout(Vec2::new(width, 104.0), Layout::left_to_right(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = gap;
-                        self.preview_tile(ui, &self.thumb_key(&inst.kind), self.window_px(&inst.size), Vec2::new(tile, 104.0), 0.62);
-                        let text_width = (width - tile - buttons - 2.0 * gap).max(80.0);
-                        ui.allocate_ui_with_layout(Vec2::new(text_width, 42.0), Layout::top_down(Align::Min), |ui| {
-                            ui.set_width(text_width);
-                            ui.spacing_mut().item_spacing.y = 3.0;
-                            ui.add(egui::Label::new(RichText::new(instance_title(inst, t)).strong().size(16.0)).truncate());
-                            ui.add(egui::Label::new(RichText::new(catalog::describe(inst)).weak()).truncate());
-                        });
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            if ui::danger_button(ui, tr("Прибрати", "Remove")).clicked() {
-                                actions.push(Action::Remove(inst.id.clone()));
-                            }
-                            if ui.button(tr("Налаштування", "Settings")).clicked() {
-                                actions.push(Action::OpenSettings(inst.id.clone()));
-                            }
+                egui::Frame::new()
+                    .fill(ui::card_fill(ui))
+                    .stroke(Stroke::new(1.0_f32, ui::line_color(ui)))
+                    .corner_radius(14.0)
+                    .inner_margin(12.0)
+                    .show(ui, |ui| {
+                        let width = ui.available_width();
+                        let (tile, gap, buttons) = (156.0, 16.0, 210.0);
+                        ui.allocate_ui_with_layout(Vec2::new(width, 104.0), Layout::left_to_right(Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            self.preview_tile(ui, &self.thumb_key(&inst.kind), self.window_px(&inst.size), Vec2::new(tile, 104.0), 0.62);
+                            let text_width = (width - tile - buttons - 2.0 * gap).max(80.0);
+                            ui.allocate_ui_with_layout(Vec2::new(text_width, 42.0), Layout::top_down(Align::Min), |ui| {
+                                ui.set_width(text_width);
+                                ui.spacing_mut().item_spacing.y = 3.0;
+                                ui.add(egui::Label::new(RichText::new(instance_title(inst, t)).strong().size(16.0)).truncate());
+                                ui.add(egui::Label::new(RichText::new(catalog::describe(inst)).weak()).truncate());
+                            });
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.spacing_mut().item_spacing.x = 8.0;
+                                if ui::danger_button(ui, tr("Прибрати", "Remove")).clicked() {
+                                    actions.push(Action::Remove(inst.id.clone()));
+                                }
+                                if ui.button(tr("Налаштування", "Settings")).clicked() {
+                                    actions.push(Action::OpenSettings(inst.id.clone()));
+                                }
+                            });
                         });
                     });
-                });
                 ui.add_space(8.0);
             }
         });
