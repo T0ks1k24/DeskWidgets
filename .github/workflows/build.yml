@@ -7,12 +7,27 @@ on:
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Without the gallery window
+        run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
+      - name: Shell scripts
+        run: for f in install.sh packaging/*.sh packaging/postinst packaging/postrm; do sh -n "$f"; done
+
   test:
     strategy:
       fail-fast: false
@@ -22,6 +37,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
 
       - name: System packages (Linux)
@@ -33,15 +50,16 @@ jobs:
       - name: Tests (Linux, with a virtual X display for the X11 backend)
         if: runner.os == 'Linux'
         run: xvfb-run -a cargo test --locked
+      - name: Lints (Windows code is only compiled there)
+        if: runner.os == 'Windows'
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests (Windows)
         if: runner.os == 'Windows'
         run: cargo test --locked
-      - name: Shell scripts
-        if: runner.os == 'Linux'
-        run: for f in install.sh packaging/*.sh packaging/postinst packaging/postrm; do sh -n $f; done
 
-  deb:
-    needs: test
+  # the installers are built on every pull request, so a release cannot be the first time they run
+  linux-packages:
+    needs: [lint, test]
     runs-on: ubuntu-22.04   # the oldest glibc we support
     steps:
       - uses: actions/checkout@v4
@@ -49,25 +67,28 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fakeroot libxkbcommon-dev libwayland-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fakeroot rpm file libxkbcommon-dev libwayland-dev
+      - run: make deb rpm appimage
 
-      - name: Build .deb
-        run: make deb
+      - name: The packages install and start
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          deskwidgets --version
+          rpm -qlp dist/*.rpm | grep -x /usr/bin/deskwidgets
+          APPIMAGE_EXTRACT_AND_RUN=1 ./dist/*.AppImage --version
 
       - uses: actions/upload-artifact@v4
         with:
-          name: deskwidgets-deb
-          path: dist/*.deb
+          name: linux-packages
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
 
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.deb
-          generate_release_notes: true
-
-  windows:
-    needs: test
+  windows-packages:
+    needs: [lint, test]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,19 +98,49 @@ jobs:
       - name: Build
         run: cargo build --release --locked
 
-      - name: Zip
+      - name: Portable zip and setup.exe
         shell: pwsh
         run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path target/release/deskwidgets.exe, LICENSE, README.md -DestinationPath dist/deskwidgets-windows-x86_64.zip
+          Compress-Archive -Path target/release/deskwidgets.exe, LICENSE, README.md -DestinationPath "dist/DeskWidgets-$version-windows-x86_64.zip"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc "/DVersion=$version" packaging\windows\installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: The installer installs a program that draws
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/*-setup.exe
+          Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\DeskWidgets\deskwidgets.exe"
+          Start-Process $exe -ArgumentList 'preview', 'clock', '-o', "$env:RUNNER_TEMP\clock.png" -Wait
+          if (-not (Test-Path "$env:RUNNER_TEMP\clock.png")) { throw 'the installed program drew nothing' }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: deskwidgets-windows
-          path: dist/*.zip
+          name: windows-packages
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
 
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux-packages, windows-packages]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is the version in Cargo.toml
+        run: test "$GITHUB_REF_NAME" = "v$(packaging/version.sh)"
+      - uses: actions/download-artifact@v4
         with:
-          files: dist/*.zip
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true

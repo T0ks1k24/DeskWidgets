@@ -199,7 +199,30 @@ pub fn ensure_dirs() {
     }
 }
 
-/// The path of this executable, for autostart entries and for starting the service.
+/// The path of this executable, for autostart entries, shortcuts and starting the service. An AppImage runs
+/// from a temporary mount point, so there it is the .AppImage file itself.
 pub fn exe() -> PathBuf {
-    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("deskwidgets"))
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("deskwidgets"));
+    appimage(&exe, std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")).unwrap_or(exe)
+}
+
+/// `APPIMAGE` when `exe` is the one mounted at `APPDIR`; both variables are inherited by whatever an AppImage
+/// starts, so they alone say nothing about this process.
+fn appimage(exe: &Path, appdir: Option<std::ffi::OsString>, image: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let inside = appdir.is_some_and(|dir| !dir.is_empty() && exe.starts_with(dir));
+    image.filter(|path| inside && !path.is_empty()).map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inside_an_appimage_the_image_is_the_program() {
+        let mounted = Path::new("/tmp/.mount_Desk/usr/bin/deskwidgets");
+        let vars = || (Some("/tmp/.mount_Desk".into()), Some("/home/u/DeskWidgets.AppImage".into()));
+        assert_eq!(appimage(mounted, vars().0, vars().1), Some("/home/u/DeskWidgets.AppImage".into()));
+        assert_eq!(appimage(Path::new("/usr/bin/deskwidgets"), vars().0, vars().1), None, "started by some other AppImage");
+        assert_eq!(appimage(mounted, None, vars().1), None);
+    }
 }
