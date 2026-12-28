@@ -25,7 +25,7 @@ Thanks for helping! The easiest and most welcome contribution is **a new widget*
 * Lua: 5.4 (embedded by mlua); keep widgets self-contained, put shared helpers in `lua/lib.lua` (and document them in
   docs/creating-widgets.md). Network access from a widget goes through `L.http` / `L.download`, never a blocking call.
 * Keep the UI bilingual (`tr("український", "English")`).
-* `make deb` must still build.
+* `make check` (format, clippy without warnings, tests) and `make deb` must pass.
 
 ```sh
 cargo test                  # core, engine (every widget renders), service, providers
@@ -35,10 +35,11 @@ make run                    # run from the checkout; widgets are read from widge
 ```
 
 Every widget is rendered in every size in the tests, so a widget that errors fails the build. The X11 backend is tested
-against a virtual X display (Xvfb, driven with XTest). The Win32 backend can only be compiled in CI-less setups like
-this one: please test on a real Windows desktop before changing `src/platform/win32.rs`.
+against a virtual X display (Xvfb, driven with XTest). The Win32 backend has no tests against a real desktop: please test on a real Windows desktop before changing `src/platform/win32/`.
 
 ## Releases
 
-Tag `vX.Y.Z` after bumping `version` in `Cargo.toml` and `CHANGELOG.md`; the GitHub
-workflow tests on Linux and Windows, builds the `.deb` and the Windows zip and attaches them to the release.
+Bump `version` in `Cargo.toml` (and `Cargo.lock`), add the `CHANGELOG.md` entry, then tag `vX.Y.Z`. The GitHub
+workflow tests on Linux and Windows, builds the `.deb`, `.rpm`, AppImage, `setup.exe` and Windows zip, and attaches
+them to the release. It refuses a tag that does not match `Cargo.toml`. The same installers are built on every pull
+request, without publishing them.

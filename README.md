@@ -17,8 +17,9 @@ widget is a folder with two files.
   devices and Pulsar/Kysona-style 2.4 GHz gaming mice), Docker, note, countdown, picture, hryvnia exchange rates, and **anime**: next episodes from
   AniList, manga clock, anime buddy.
 * **Grid**: drag a widget with the mouse — the grid appears and the widget snaps into the nearest free cell.
-* **Three sizes** for every widget: small (1×1 cell), medium (2×1), large (2×2), plus a global
-  widget size from 80 % to 150 %.
+* **Three sizes** for every widget: small (1×1 cell), medium (2×1), large (2×2), plus one global
+  widget size from 50 % to 120 %; the grid adjusts itself.
+* **Several monitors**: choose the ones that show widgets and drag a widget from one to another.
 * **Nine styles** — Glass, Graphite, Light, Colour, Sakura, Manga, Neon, and borderless (dark or light
   text) — and **13 accent colours** that tint the card and the highlights.
 * **Settings for each widget** (city, cities, currencies, text, dates, pictures…) with a live preview.
@@ -38,14 +39,17 @@ widget is a folder with two files.
 DeskWidgets is **one program** written in Rust: the widgets, fonts and icons are inside it, drawing needs no
 Cairo and no Python. No other widget program is needed.
 
-### Windows 10 / 11
+Upgrading from 3.x (the Python version): just install over it. Widgets, layout and settings are kept.
 
-Download `deskwidgets-windows-x86_64.zip` from [Releases](../../releases), unpack it anywhere and in a terminal there:
+### Windows 10 / 11 (experimental)
 
-```bat
-deskwidgets setup       :: autostart and a Start-menu entry
-deskwidgets             :: start; the tray icon opens the gallery
-```
+The Windows build passes its tests but has not been checked on a real desktop yet;
+[reports](../../issues) are welcome. Download from [Releases](../../releases) either
+
+* `DeskWidgets-<version>-windows-x86_64-setup.exe`: installs for the current user, no administrator rights; or
+* `DeskWidgets-<version>-windows-x86_64.zip`: unpack anywhere and run `deskwidgets gallery` there.
+
+The programs are not code-signed, so SmartScreen warns on the first start ("More info" → "Run anyway").
 
 Widgets that need Linux services (Up next, mouse battery) say so in the gallery and are not offered.
 *"Now playing"* works with any player that shows in the volume flyout.
@@ -60,6 +64,22 @@ sudo apt install ./deskwidgets_*_amd64.deb
 
 Then open **DeskWidgets** from the app menu (the first start sets up autostart and
 <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd>).
+
+### Fedora, openSUSE
+
+```sh
+sudo dnf install ./deskwidgets-*.x86_64.rpm        # openSUSE: sudo zypper install ./deskwidgets-*.x86_64.rpm
+```
+
+### AppImage (any distribution, no root)
+
+```sh
+chmod +x DeskWidgets-*-x86_64.AppImage
+./DeskWidgets-*-x86_64.AppImage gallery
+```
+
+Put the file where it will stay first: autostart and the hotkey point at it. An AppImage cannot install the udev
+rule for wireless mice; `./DeskWidgets-*.AppImage mice` prints the command that does.
 
 ### Any Linux distribution, from source
 
@@ -138,7 +158,7 @@ and is controlled by the CLI and the gallery (egui) over a local socket. Downloa
 src/
   core/         settings, widget catalog, grid, layout: plain logic, no windows
   engine/       the widget runtime: Lua + canvas, fonts, images, system info, downloads; renders headless too
-  platform/     one file per OS behind mod.rs: x11.rs, win32.rs; autostart and hotkeys (integration.rs)
+  platform/     one folder per OS behind mod.rs: x11/, win32/; autostart and hotkeys (integration.rs)
   providers/    background data: media player, calendars, Docker, batteries
   service/      the daemon: widget windows, dragging, the control socket
   gallery/      the gallery window (egui)
@@ -147,7 +167,8 @@ widgets/        the built-in widgets: widget.json + widget.lua
 assets/         icon font, icons, udev rule
 tests/          integration tests: engine (every widget renders), service, X11 backend (Xvfb), core
 examples/       widgets to copy from, the screenshot generator
-packaging/      .deb build
+packaging/      .deb, .rpm, AppImage and the Windows installer
+docs/adr/       decisions and why they were taken
 ```
 
 ## Credits

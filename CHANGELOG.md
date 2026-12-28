@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.0.0
+
+DeskWidgets is no longer a Python program: it is **one executable written in Rust**, with the widgets, fonts and
+icons inside it. No Python, Cairo or GTK to install. Widgets stay in Lua with the same API, so your own widgets
+keep working, and settings and layout from 3.x are taken over as they are.
+
+* **One binary**: rendering is pure Rust (tiny-skia, fonts read with ttf-parser), so Linux and Windows draw
+  identically. X11 is spoken over the socket (x11rb), D-Bus with zbus, the gallery is egui on both systems.
+* **Installers**: `.deb`, `.rpm` and AppImage for Linux; `setup.exe` and a portable `.zip` for Windows.
+* **Windows is experimental**: it is built and tested in CI, but nobody has checked it on a real desktop yet.
+* Upgrading: install over 3.x. The new service stops the old one and repoints the autostart entry, the menu entry
+  and the gallery shortcut at itself.
+* Additions to the widget API: `L.http`, `L.download`, `L.json`, `L.json_encode`, `L.urlencode`, `L.EXE`.
+
 ## 3.1.0 — 2026-11-13
 
 * **Widget size is the only size setting**, 50 % to 120 % (it was 60 % – 200 % in the file and 80 % – 150 % in the
