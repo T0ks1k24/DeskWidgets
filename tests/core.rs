@@ -101,8 +101,10 @@ fn first_run_uses_the_default_layout_and_save_load_round_trips() {
     let mut layout = layout_for(types.clone());
     layout.load();
     let ids: Vec<&str> = layout.instances.iter().map(|i| i.id.as_str()).collect();
-    assert_eq!(ids, vec!["clock", "calendar", "weather", "system", "events", "media", "anime_quote"]);
-    let right = layout.get("events").unwrap();
+    let mut expected = vec!["clock", "calendar", "weather", "system", "events", "media", "anime_quote"];
+    expected.retain(|id| types[*id].supported()); // nothing invisible: "Up next" is not there on Windows
+    assert_eq!(ids, expected);
+    let right = layout.get("media").unwrap();
     assert_eq!(right.col, layout.grid().cols - 2, "negative columns count from the right edge");
     layout.configure("weather", &json!({"options": {"city": "Lviv"}, "style": "sakura"}));
     layout.save();

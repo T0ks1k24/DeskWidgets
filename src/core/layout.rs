@@ -176,7 +176,8 @@ impl Layout {
     fn defaults(&self) -> Vec<Value> {
         DEFAULT_LAYOUT
             .iter()
-            .filter(|(kind, ..)| self.types.contains_key(*kind))
+            // "Up next" is Linux only: elsewhere it would be an invisible widget holding its cells
+            .filter(|(kind, ..)| self.types.get(*kind).is_some_and(|t| t.supported()))
             .map(|(kind, size, col, row)| {
                 json!({"type": kind, "size": size, "row": row, "col": if *col >= 0 { *col } else { self.grid().cols + col }})
             })
